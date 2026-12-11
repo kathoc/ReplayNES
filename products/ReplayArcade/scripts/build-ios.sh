@@ -5,6 +5,7 @@
 #   scripts/build-ios.sh device [--install]      the connected iPhone (automatic signing)
 #   scripts/build-ios.sh sim [--install]         the newest iPhone simulator (unsigned)
 #   scripts/build-ios.sh generate                only the Xcode project
+#   scripts/build-ios.sh testflight              archive and upload for internal TestFlight testing
 # REPLAYNES_DIR: the ReplayNES tree with apps/ios (default: the monorepo's root).
 # Signing: packaging/ios/Config/Signing.local.xcconfig (DEVELOPMENT_TEAM, PRODUCT_BUNDLE_IDENTIFIER).
 set -eu
@@ -73,5 +74,31 @@ print(max(c)[1])')"
     xcrun simctl boot "$SIM" 2>/dev/null || true
     xcrun simctl install "$SIM" "$APP"
     xcrun simctl launch --terminate-running-process "$SIM" "$BID" ;;
-  *) echo "usage: $0 device|sim|generate [--install]"; exit 2 ;;
+  testflight)
+    # Release archive, signed for App Store Connect by Xcode's automatic (cloud) signing and uploaded for
+    # internal TestFlight testing only. Needs an app record for $BID on App Store Connect (made by hand).
+    TEAM="$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' "$HERE/Config/Signing.local.xcconfig" 2>/dev/null | tail -1)"
+    [ -n "$TEAM" ] || { echo "error: DEVELOPMENT_TEAM missing in Config/Signing.local.xcconfig"; exit 1; }
+    ARCHIVE="$ROOT/build-ios/ReplayArcade-$VERSION-$BUILD.xcarchive"
+    xcodebuild -project "$HERE/ReplayArcade.xcodeproj" -scheme ReplayNES -configuration Release \
+      -destination generic/platform=iOS -derivedDataPath "$ROOT/build-ios/dd-archive" -archivePath "$ARCHIVE" \
+      -allowProvisioningUpdates $VERSION_ARGS archive
+    OPTS="$ROOT/build-ios/ExportOptions-testflight.plist"
+    cat > "$OPTS" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>$TEAM</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+  <key>uploadSymbols</key><true/>
+  <key>testFlightInternalTestingOnly</key><true/>
+</dict></plist>
+EOF
+    xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTS" \
+      -exportPath "$ROOT/build-ios/export-$BUILD" -allowProvisioningUpdates
+    echo "==> uploaded $BID $VERSION ($BUILD) for internal TestFlight testing" ;;
+  *) echo "usage: $0 device|sim|generate|testflight [--install]"; exit 2 ;;
 esac
