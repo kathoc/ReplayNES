@@ -80,9 +80,13 @@ print(max(c)[1])')"
     TEAM="$(sed -n 's/^DEVELOPMENT_TEAM *= *//p' "$HERE/Config/Signing.local.xcconfig" 2>/dev/null | tail -1)"
     [ -n "$TEAM" ] || { echo "error: DEVELOPMENT_TEAM missing in Config/Signing.local.xcconfig"; exit 1; }
     ARCHIVE="$ROOT/build-ios/ReplayArcade-$VERSION-$BUILD.xcarchive"
-    xcodebuild -project "$HERE/ReplayArcade.xcodeproj" -scheme ReplayNES -configuration Release \
-      -destination generic/platform=iOS -derivedDataPath "$ROOT/build-ios/dd-archive" -archivePath "$ARCHIVE" \
-      -allowProvisioningUpdates $VERSION_ARGS archive
+    if [ "${SKIP_ARCHIVE:-0}" = 1 ]; then  # upload the archive this commit already made
+      [ -d "$ARCHIVE" ] || { echo "error: $ARCHIVE not found"; exit 1; }
+    else
+      xcodebuild -project "$HERE/ReplayArcade.xcodeproj" -scheme ReplayNES -configuration Release \
+        -destination generic/platform=iOS -derivedDataPath "$ROOT/build-ios/dd-archive" -archivePath "$ARCHIVE" \
+        -allowProvisioningUpdates $VERSION_ARGS archive
+    fi
     OPTS="$ROOT/build-ios/ExportOptions-testflight.plist"
     cat > "$OPTS" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -97,7 +101,10 @@ print(max(c)[1])')"
   <key>testFlightInternalTestingOnly</key><true/>
 </dict></plist>
 EOF
-    xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTS" \
+    # The IPA step runs /usr/bin/rsync (openrsync) with -E, which starts its other end as the first `rsync` on
+    # PATH: Homebrew's rsync 3.x rejects --extended-attributes and the export fails with "Copy failed"
+    # (2026-12-15, build 519). /usr/bin first keeps both ends macOS's own.
+    PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OPTS" \
       -exportPath "$ROOT/build-ios/export-$BUILD" -allowProvisioningUpdates
     echo "==> uploaded $BID $VERSION ($BUILD) for internal TestFlight testing" ;;
   *) echo "usage: $0 device|sim|generate|testflight [--install]"; exit 2 ;;
