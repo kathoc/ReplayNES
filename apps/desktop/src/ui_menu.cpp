@@ -217,7 +217,7 @@ void UI::handleMenuInput(double now) {
   if (pi.kind == RNF_MENU_PAGE_CUSTOM) {
     // The controller diagram: the D-pad moves between the buttons on the picture.
     if (dx || dy) {
-      diagramFocus_ = diagramFocusNext(diagramCenters_, diagramFocus_, dx, dy, &diagramHubs_);
+      diagramFocus_ = diagramFocusNext(diagramCenters_, diagramFocus_, dx, dy, &diagramHubs_, &diagramSpans_);
     }
     if (confirm) menuEvent(RNF_MENU_EVENT_ACTIVATE, 0);
     else if (back) menuEvent(rnf_menu_back(menu_), 0);
@@ -890,6 +890,7 @@ void UI::buildControllerPage(const PageGeometry& g, double now) {
     diagramIds_.push_back("__kind__");
     diagramCenters_.push_back(ImVec2(kindRow.x + kindRow.w / 2, kindRow.y + kindRow.h / 2));
     diagramHubs_.push_back(-1);
+    diagramSpans_.push_back(kindRow.w);
     const KindOverride choice = d_.input->kindOverride(slot);
     std::string value = choice == KindOverride::stick ? TR("Arcade Stick") : TR("Pad");
     if (choice == KindOverride::automatic)
@@ -912,6 +913,7 @@ void UI::buildControllerPage(const PageGeometry& g, double now) {
     diagramIds_.push_back("__order__");
     diagramCenters_.push_back(ImVec2(orderRow.x + orderRow.w / 2, orderRow.y + orderRow.h / 2));
     diagramHubs_.push_back(-1);
+    diagramSpans_.push_back(orderRow.w);
     const std::string label = TR("Player Order");
     dl->AddRectFilled(tl(orderRow), br(orderRow), kTile, S(8));
     textFit(dl, m.label(), ImVec2(orderRow.x + S(12), orderRow.y + S(9)), orderRow.w - S(24), kText, label);

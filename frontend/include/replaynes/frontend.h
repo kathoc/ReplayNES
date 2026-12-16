@@ -566,6 +566,16 @@ rnf_controller_family rnf_diagram_family_for_layout(rnf_controller_family family
 void rnf_diagram_info_get(rnf_controller_family f, rnf_diagram_info* out);
 size_t rnf_diagram_element_count(rnf_controller_family f);
 int rnf_diagram_element_get(rnf_controller_family f, size_t index, rnf_diagram_element* out);
+/* Focus on a controller diagram moved by the D-pad (dx, dy: -1 / 0 / 1, y down) from `focus` among n
+ * points (xs[i], ys[i]): the nearest point within 45 degrees of that direction, by its distance along
+ * the direction plus 2.2 times its distance across. Nothing there: -1 (the focus stays, or the caller
+ * leaves the picture). Points further off than 45 degrees are never taken: L2 → right was the left
+ * stick's top, not R2 (2026-12-16, the user on an iPhone). spans (NULL or one per point): the width of a
+ * row (the desktop's Kind / Player Order rows above the picture), 0 for a button; moving up / down, the
+ * distance across is measured to its edge. hubs (NULL or one per point): a stick's arrows and its click
+ * carry the click's index, -1 elsewhere; entering a stick from outside lands on its click. */
+int rnf_diagram_focus_next(const double* xs, const double* ys, const double* spans, const int* hubs, size_t n,
+                           int focus, int dx, int dy);
 /* The outline drawn under the elements, back to front: the body (a rounded pill; the Steam Deck: a wide
  * rounded rectangle), then its screen (Steam Deck) and touch / track pads. No grips. */
 typedef enum rnf_diagram_decor_kind {

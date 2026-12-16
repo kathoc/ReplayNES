@@ -235,6 +235,20 @@ struct ControllerDiagramLayout {
     var bindableElements: [String] { elements.map(\.element) }
 
     func element(_ name: String) -> DiagramElement? { elements.first { $0.element == name } }
+
+    /// The element the D-pad moves to from `i` (nil: none in that direction), by the shared rule
+    /// (rnf_diagram_focus_next, as the desktop app): within 45 degrees of the direction; a stick entered
+    /// from outside lands on its click (L3 / R3).
+    static func focusNext(_ els: [DiagramElement], from i: Int, dx: Int32, dy: Int32) -> Int? {
+        let xs = els.map { Double($0.center.x) }, ys = els.map { Double($0.center.y) }
+        let hubs: [Int32] = els.map { e in
+            let click = e.group == "lstick" || e.element == "leftThumb" ? "leftThumb"
+                : e.group == "rstick" || e.element == "rightThumb" ? "rightThumb" : nil
+            return click.flatMap { c in els.firstIndex { $0.element == c } }.map(Int32.init) ?? -1
+        }
+        let next = rnf_diagram_focus_next(xs, ys, nil, hubs, els.count, Int32(i), dx, dy)
+        return next >= 0 ? Int(next) : nil
+    }
 }
 
 // MARK: - assignment summaries (what each element does)

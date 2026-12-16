@@ -413,6 +413,7 @@ class UI : public DialogHost {
   bool controlsEditingSelected_ = false;
   std::vector<std::string> diagramIds_;  // this frame's diagram elements (physical ids) ...
   std::vector<ImVec2> diagramCenters_;   // ... and where they are (D-pad navigation)
+  std::vector<float> diagramSpans_;      // ... a row's width (Kind / Player Order), 0: a button
   std::vector<int> diagramHubs_;         // ... and their stick's click (diagramFocusNext), -1: none
   std::string assignElement_;  // physical id whose action is picked on "controls.assign"
   std::string capturingAction_;

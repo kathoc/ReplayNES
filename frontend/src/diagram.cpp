@@ -4,6 +4,7 @@
 // rectangle with the screen in the middle, D-pad / face buttons at the outer top, the sticks inside
 // below them and the trackpads at the bottom. No grips: a simple modern outline.
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <cmath>
 #include <vector>
 
 #include "common.hpp"
@@ -222,6 +223,30 @@ int rnf_diagram_element_get(rnf_controller_family f, size_t index, rnf_diagram_e
   if (index >= l.elements.size() || !out) return 0;
   *out = l.elements[index];
   return 1;
+}
+
+int rnf_diagram_focus_next(const double* xs, const double* ys, const double* spans, const int* hubs, size_t n,
+                           int focus, int dx, int dy) {
+  if (!xs || !ys || focus < 0 || size_t(focus) >= n) return -1;
+  const double cx = xs[focus], cy = ys[focus];
+  int best = -1;
+  double bestScore = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (int(i) == focus) continue;
+    const double vx = xs[i] - cx, vy = ys[i] - cy;
+    const double along = vx * dx + vy * dy;
+    // Up / down: a row is across by as much as it does not span (its edges, not its middle).
+    const double reach = spans ? (std::fabs(spans[i]) + std::fabs(spans[focus])) / 2 : 0;
+    const double across = std::fmax(0.0, std::fabs(vx * dy) - reach) + std::fabs(vy * dx);
+    if (along <= 1 || across > along) continue;
+    const double score = along + across * 2.2;
+    if (best < 0 || score < bestScore) bestScore = score, best = int(i);
+  }
+  if (best >= 0 && hubs) {
+    const int to = hubs[best], from = hubs[focus];
+    if (to >= 0 && size_t(to) < n && to != from) return to;
+  }
+  return best;
 }
 
 size_t rnf_diagram_decor_count(rnf_controller_family f) { return layout(f).decor.size(); }

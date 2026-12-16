@@ -2,6 +2,7 @@
 // (GameController by family + glyph, SDL3, XInput), display names and the diagram geometry /
 // assignment summaries. Ported from the macOS ControllerLayoutTests / PlaybackLogicTests.
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <iomanip>
 #include <locale>
@@ -913,4 +914,83 @@ TEST_CASE("diagram arcade stick has a left lever and the two arcade button rows"
   CHECK(elements.at("menu").cx < elements.at("home").cx);
   CHECK(rnf_input_element_ignored("home"));
   for (const auto& entry : elements) if (entry.first != "home") CHECK_FALSE(rnf_input_element_ignored(entry.first.c_str()));
+}
+
+// The controller diagram's D-pad focus (rnf_diagram_focus_next, the iPhone / Mac Quick Menu and the
+// desktop settings). 2026-12-16, the user on an iPhone: the cursor went "all over the place" - L2 → right
+// was the left stick's top and Start → up was X, as the old rule took points far off the direction.
+TEST_CASE("diagram focus moves only within 45 degrees of the D-pad direction, and reaches every element") {
+  struct Dir { int dx, dy; };
+  const Dir dirs[] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+  std::vector<rnf_controller_family> families;
+  for (auto f : {RNF_FAMILY_NINTENDO, RNF_FAMILY_XBOX, RNF_FAMILY_PLAYSTATION, RNF_FAMILY_GENERIC, RNF_FAMILY_STEAM_DECK}) {
+    families.push_back(f);  // the iPhone / Mac apps draw the family itself
+    for (int stick : {0, 1}) families.push_back(rnf_diagram_family_for_layout(f, 1, stick));  // desktop, other cores
+  }
+  for (auto fam : families) {
+    std::vector<double> xs, ys;
+    std::vector<std::string> names;
+    for (size_t i = 0; i < rnf_diagram_element_count(fam); ++i) {
+      rnf_diagram_element e{};
+      REQUIRE(rnf_diagram_element_get(fam, i, &e));
+      if (rnf_input_element_ignored(e.element)) continue;
+      xs.push_back(e.cx), ys.push_back(e.cy), names.push_back(e.element);
+    }
+    const size_t n = xs.size();
+    for (size_t i = 0; i < n; ++i)
+      for (auto d : dirs) {
+        const int to = rnf_diagram_focus_next(xs.data(), ys.data(), nullptr, nullptr, n, int(i), d.dx, d.dy);
+        if (to < 0) continue;
+        const double vx = xs[size_t(to)] - xs[i], vy = ys[size_t(to)] - ys[i];
+        const double along = vx * d.dx + vy * d.dy, across = std::fabs(vx * d.dy) + std::fabs(vy * d.dx);
+        const bool ok = along > 1 && across <= along;
+        if (!ok) MESSAGE("family " << int(fam) << ": " << names[i] << " (" << d.dx << "," << d.dy << ") -> " << names[size_t(to)]);
+        CHECK(ok);
+      }
+    for (size_t start = 0; start < n; ++start) {
+      std::set<int> seen{int(start)};
+      std::vector<int> todo{int(start)};
+      while (!todo.empty()) {
+        const int c = todo.back();
+        todo.pop_back();
+        for (auto d : dirs) {
+          const int to = rnf_diagram_focus_next(xs.data(), ys.data(), nullptr, nullptr, n, c, d.dx, d.dy);
+          if (to >= 0 && seen.insert(to).second) todo.push_back(to);
+        }
+      }
+      if (seen.size() != n) MESSAGE("family " << int(fam) << " from " << names[start] << " reaches " << seen.size() << " of " << n);
+      CHECK_EQ(seen.size(), n);
+    }
+  }
+  // The cases the user met, on the picture the iPhone draws for the FlipPad (Nintendo).
+  std::vector<double> xs, ys;
+  std::vector<std::string> names;
+  for (size_t i = 0; i < rnf_diagram_element_count(RNF_FAMILY_NINTENDO); ++i) {
+    rnf_diagram_element e{};
+    REQUIRE(rnf_diagram_element_get(RNF_FAMILY_NINTENDO, i, &e));
+    xs.push_back(e.cx), ys.push_back(e.cy), names.push_back(e.element);
+  }
+  auto move = [&](const char* from, int dx, int dy) -> std::string {
+    const int i = int(std::find(names.begin(), names.end(), from) - names.begin());
+    REQUIRE(i < int(names.size()));
+    const int to = rnf_diagram_focus_next(xs.data(), ys.data(), nullptr, nullptr, names.size(), i, dx, dy);
+    return to < 0 ? "-" : names[size_t(to)];
+  };
+  CHECK_EQ(move("leftTrigger", 1, 0), "rightTrigger");
+  CHECK_EQ(move("rightTrigger", -1, 0), "leftTrigger");
+  CHECK_EQ(move("menu", -1, 0), "options");
+  CHECK_EQ(move("options", 1, 0), "menu");
+  CHECK_EQ(move("leftTrigger", -1, 0), "-");   // nothing to the left: the focus stays
+  CHECK_EQ(move("face.west", 1, 0), "face.east");
+  CHECK_EQ(move("dpad.up", 0, 1), "dpad.down");
+  CHECK(move("menu", 0, -1) != "face.north");  // was: Start → up landed on X
+  // hubs: a stick entered from outside lands on its click; out of range or NULL arrays are refused.
+  std::vector<int> hubs(names.size(), -1);
+  const int l3 = int(std::find(names.begin(), names.end(), "leftThumb") - names.begin());
+  for (size_t i = 0; i < names.size(); ++i)
+    if (names[i].rfind("lstick.", 0) == 0 || names[i] == "leftThumb") hubs[i] = l3;
+  const int lsh = int(std::find(names.begin(), names.end(), "leftShoulder") - names.begin());
+  CHECK_EQ(rnf_diagram_focus_next(xs.data(), ys.data(), nullptr, hubs.data(), names.size(), lsh, 0, 1), l3);
+  CHECK_EQ(rnf_diagram_focus_next(xs.data(), ys.data(), nullptr, nullptr, names.size(), int(names.size()), 1, 0), -1);
+  CHECK_EQ(rnf_diagram_focus_next(nullptr, ys.data(), nullptr, nullptr, names.size(), 0, 1, 0), -1);
 }

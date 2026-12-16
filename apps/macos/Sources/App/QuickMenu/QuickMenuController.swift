@@ -200,16 +200,8 @@ final class QuickMenuController: ObservableObject {
             else if n == .up, let low = els.indices.max(by: { els[$0].center.y < els[$1].center.y }) { setFocus(low, on: p) }
         case .up, .down, .left, .right:
             guard els.indices.contains(i) else { return }
-            let dx: CGFloat = n == .left ? -1 : n == .right ? 1 : 0, dy: CGFloat = n == .up ? -1 : n == .down ? 1 : 0
-            let c = els[i].center
-            var best: Int?, bestScore = CGFloat.greatestFiniteMagnitude
-            for (j, e) in els.enumerated() where j != i {
-                let vx = e.center.x - c.x, vy = e.center.y - c.y
-                let along = vx * dx + vy * dy, across = abs(vx * dy) + abs(vy * dx)
-                if along <= 1 { continue }
-                let score = along + across * 2.2
-                if score < bestScore { bestScore = score; best = j }
-            }
+            let dx: Int32 = n == .left ? -1 : n == .right ? 1 : 0, dy: Int32 = n == .up ? -1 : n == .down ? 1 : 0
+            let best = ControllerDiagramLayout.focusNext(els, from: i, dx: dx, dy: dy)
             if let b = best { setFocus(b, on: p) } else if n == .down, !rows.isEmpty { setFocus(els.count, on: p) }
         case .confirm:
             if els.indices.contains(i) { openAssign("gc\(listPageIndex(p)):\(els[i].element)") }

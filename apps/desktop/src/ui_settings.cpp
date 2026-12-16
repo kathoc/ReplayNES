@@ -562,6 +562,7 @@ void UI::buildDiagram(rnf_controller_family family, int slot, const LRect& area,
   diagramIds_.clear();
   diagramCenters_.clear();
   diagramHubs_.clear();
+  diagramSpans_.clear();
   std::vector<std::string> diagramGroups;  // each focusable element's group ("lstick" ...), for the hubs
   size_t focusable = n;
   for (size_t i = 0; i < n; ++i) {
@@ -684,6 +685,7 @@ void UI::buildDiagram(rnf_controller_family family, int slot, const LRect& area,
   }
   // A stick's arrows and its click: the click is their hub (diagramFocusNext).
   diagramHubs_.assign(diagramIds_.size(), -1);
+  diagramSpans_.assign(diagramIds_.size(), 0.f);
   for (size_t i = 0; i < diagramIds_.size(); ++i) {
     const std::string click = diagramGroups[i] == "lstick" ? "leftThumb" : diagramGroups[i] == "rstick" ? "rightThumb" : "";
     if (click.empty()) continue;

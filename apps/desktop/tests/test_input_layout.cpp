@@ -557,7 +557,10 @@ TEST_CASE("D stick diagram navigation reaches every assignable element and the k
         centers.push_back({float(e.cx) * scale, float(e.cy) * scale});
     }
     REQUIRE_EQ(centers.size(), size_t(14));  // four directions, eight buttons, Select + Start
+    // The Kind row above the picture, as wide as it (ui_menu.cpp: diagramSpans_).
     centers.push_back({float(RNF_DIAGRAM_CANVAS_WIDTH / 2) * scale, -30 * scale});
+    std::vector<float> spans(centers.size(), 0.f);
+    spans.back() = float(RNF_DIAGRAM_CANVAS_WIDTH) * scale;
     // Strong connectivity: changing kind or selecting any element must never strand focus.
     for (size_t start = 0; start < centers.size(); ++start) {
       std::set<int> visited{int(start)};
@@ -566,7 +569,7 @@ TEST_CASE("D stick diagram navigation reaches every assignable element and the k
         const int current = pending.back();
         pending.pop_back();
         for (auto dir : {Point{-1, 0}, Point{1, 0}, Point{0, -1}, Point{0, 1}}) {
-          int next = rnl::diagramFocusNext(centers, current, int(dir.x), int(dir.y));
+          int next = rnl::diagramFocusNext(centers, current, int(dir.x), int(dir.y), nullptr, &spans);
           REQUIRE(next >= 0);
           REQUIRE(next < int(centers.size()));
           if (visited.insert(next).second) pending.push_back(next);
@@ -596,6 +599,8 @@ TEST_CASE("D pad diagram navigation reaches every assignable element (every fami
                          : e.kind == RNF_DIAGRAM_STICK_DIRECTION && e.group ? e.group : "");
       }
       if (kinds) centers.push_back({float(RNF_DIAGRAM_CANVAS_WIDTH / 2), -30}), names.push_back("__kind__"), groups.push_back("");
+      std::vector<float> spans(centers.size(), 0.f);  // the Kind row: as wide as the picture
+      if (kinds) spans.back() = float(RNF_DIAGRAM_CANVAS_WIDTH);
       std::vector<int> hubs(centers.size(), -1);
       for (size_t i = 0; i < centers.size(); ++i)
         for (size_t j = 0; j < centers.size(); ++j)
@@ -608,7 +613,7 @@ TEST_CASE("D pad diagram navigation reaches every assignable element (every fami
         bool fromOutside = false;
         for (size_t i = 0; i < centers.size(); ++i)
           for (auto dir : {Point{-1, 0}, Point{1, 0}, Point{0, -1}, Point{0, 1}})
-            if (hubs[i] != target && rnl::diagramFocusNext(centers, int(i), int(dir.x), int(dir.y), &hubs) == target) fromOutside = true;
+            if (hubs[i] != target && rnl::diagramFocusNext(centers, int(i), int(dir.x), int(dir.y), &hubs, &spans) == target) fromOutside = true;
         if (!fromOutside) MESSAGE("family " << int(fam) << " kinds " << kinds << ": " << click << " only from its own arrows");
         CHECK(fromOutside);
       }
@@ -619,7 +624,7 @@ TEST_CASE("D pad diagram navigation reaches every assignable element (every fami
           const int current = pending.back();
           pending.pop_back();
           for (auto dir : {Point{-1, 0}, Point{1, 0}, Point{0, -1}, Point{0, 1}}) {
-            int next = rnl::diagramFocusNext(centers, current, int(dir.x), int(dir.y), &hubs);
+            int next = rnl::diagramFocusNext(centers, current, int(dir.x), int(dir.y), &hubs, &spans);
             if (visited.insert(next).second) pending.push_back(next);
           }
         }

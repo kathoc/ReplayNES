@@ -95,3 +95,37 @@ adds: XInput and SDL's HIDAPI drivers already cover many controllers without a m
 - FlipPad part: on Android in portrait with a controller connected, the picture is in the top area (the
   touch layout's), in landscape the whole screen; checked on an emulator with a virtual controller and by a
   test of the area; the iPhone keeps its behaviour.
+
+## The controller picture's D-pad focus (2026-12-16)
+
+Report: with the 8BitDo FlipPad on an iPhone (ReplayArcade 0.3.21 build 519), the cursor on Settings ›
+Controls › Controller went "all over the place"; ReplayNES users said it did not follow the D-pad.
+
+Cause (not the FlipPad's input: its D-pad reaches `dpad.up` ... through the same path as the game's): the
+rule that picks the next element on the picture. It took the nearest element by `along + 2.2 × across`
+among every element ahead, however far off the direction. On the Nintendo picture 12 of 90 moves went
+more than 45 degrees off: L2 → right gave the left stick's top (not R2), L → right the same, Start → up
+gave X, Select → up the left stick's top. The rule existed twice, in Swift (QuickMenuController, iPhone /
+Mac) and in C++ (apps/desktop/src/diagram_navigation.h, the desktop apps); both had it. The tests checked
+only that every element could be reached, not that a move goes the way it was pressed.
+
+Adopted:
+- One rule, in the shared frontend: `rnf_diagram_focus_next` (frontend/src/diagram.cpp). Only elements
+  within 45 degrees of the direction are candidates (`across <= along`), scored as before; none: the focus
+  stays (-1; the iPhone / Mac page then goes down to its rows). The Swift code
+  (`ControllerDiagramLayout.focusNext`) and the desktop template call it.
+- Rows wider than a point (the desktop's Kind / Player Order above the picture) carry their width
+  (`spans`): moving up / down, the distance across is measured to their edges. Without it the Kind row,
+  a point at the top middle, could not be reached from the PlayStation picture.
+- The iPhone / Mac apps now also land on a stick's click when entering the stick from outside (the
+  desktop's hubs), so both behave the same.
+- Tests: tests/test_frontend_input.cpp (every move within 45 degrees and every element reachable, on the
+  pictures the iPhone / Mac draw and on the desktop's, and the reported cases); it fails with the old rule
+  (142 assertion failures). apps/macos/Tests/DiagramFocusTests.swift does the same through the Swift call
+  (it runs in the iPhone tests too). The desktop's own reachability tests pass the Kind row's width.
+
+Not adopted:
+- Widening the 45 degree cone or falling back to the old rule when nothing is inside it: that put the
+  off-direction jumps back (6 to 8 per picture) for the edges of the picture.
+- A picture for the FlipPad itself (it has no sticks): a separate change; the cursor rule is the reported
+  fault.
