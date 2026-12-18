@@ -67,6 +67,7 @@ targets:
       - path: ../macos/Sources/App/InputManager.swift
       - path: ../macos/Sources/App/QuickMenu/QuickMenuController.swift
       - path: ../macos/Sources/App/QuickMenu/PaddlePages.swift
+      - path: ../macos/Sources/App/PaddleGCMouse.swift
       - path: ../macos/Resources/Localizable.xcstrings
       # iOS only.
       - path: Sources

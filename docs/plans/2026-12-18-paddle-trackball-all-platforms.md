@@ -70,3 +70,19 @@ SDL's mouse events) they do not arrive at all; the raw report does.
 Test machines (the user's answer, 2026-12-18): macOS on mbp2025-k, and the final check on Android (the Legion Tab).
 Windows, Linux and iPhone / iPad are built and unit-tested but not tried with the device (no machine to plug it
 into: Windows and Linux are VMs on macsrv, which nobody touches).
+
+## Results (2026-12-18)
+
+- Core: `rnf_paddle_*` (frontend/src/paddle.cpp), `pd:` ids and defaults, `rn_input_set_setting` (engine; saved as
+  "settings" only when set). Tests: test_frontend_input (report, frame, speeds, save / load, names),
+  test_input_profiles (defaults on a dial layout, none on a stick layout).
+- macOS: MouseInput finds the controller with IOKit notifications (no permission) and opens IOHID (Input
+  Monitoring); Controls › Paddle & Trackball while plugged in. Tried on mbp2025-k with Arkanoid.
+- Desktop (Windows / Linux / Android): InputRouter's reader thread through SDL_hid. SDL lists game controllers
+  only unless SDL_HINT_HIDAPI_ENUMERATE_ONLY_CONTROLLERS is off: the first try on a Mac found nothing. With it, a
+  probe of the same path (SDL_hid + rnf_paddle_report) on mbp2025-k read the five buttons (0x1d 0x17 0x1a 0x18
+  0x1e), the paddle (right +) and the trackball. The controller sends a report every 8 ms even at rest. Android
+  opens it after the user's USB permission ("waiting for permission" until then: the reader tries every 2 s).
+  Windows: the OS mouse of its name gives the paddle and the trackball where the HID does not read (not tried).
+- iPhone / iPad: GCMouse by name; motion and scroll; buttons by GameController's numbering (not measured). The
+  iPhone's Controls page has six rows: while the controller is plugged in its row takes Touch Controls' place.

@@ -485,18 +485,30 @@ final class InputManager {
     var paddleConnected: Bool { mouse.paddleConnected }
     /// The core's paddle state, read on the emulation thread (made with `mouse` on the main thread).
     private var paddle: OpaquePointer { mouse.paddle }
+    #else
+    private lazy var gcPaddle: PaddleGCMouse = {
+        let p = PaddleGCMouse()
+        p.input = self
+        p.onChange = { [weak self] in self?.notifyConfigChanged() }
+        return p
+    }()
+    var paddleConnected: Bool { gcPaddle.connected }
+    private var paddle: OpaquePointer { gcPaddle.paddle }
 
-    /// MouseInput (main thread): a paddle controller's button pressed while Controls waits for one. True when
-    /// it was taken.
+    /// Main thread: a game plays, not behind the menu (the controller's values go to it).
+    func updatePaddleLive() {
+        navLock.lock(); let nav = navOn; navLock.unlock()
+        gcPaddle.live = layoutActive && !nav
+    }
+    #endif
+
+    /// The paddle controller (main thread): its button pressed while Controls waits for one. True when taken.
     func capturePaddleButton(_ id: String) -> Bool {
         guard let capture = captureHandler else { return false }
         captureHandler = nil
         capture(id)
         return true
     }
-    #else
-    var paddleConnected: Bool { false }
-    #endif
 
     /// The game's bindings use the mouse (an ms: id bound to a game action: another core's analog controls).
     private var mouseGame: Bool {
@@ -510,6 +522,8 @@ final class InputManager {
         let active = NSApplication.shared.isActive, game = mouseGame
         mouse.setCaptured(active && !nav && game)
         mouse.setPaddleLive(active && !nav && layoutActive)
+        #else
+        updatePaddleLive()
         #endif
     }
 
@@ -534,8 +548,8 @@ final class InputManager {
     /// Without the dead zone FBNeo ignored a hand's slow turn (below a fifth of the scale: the trackball barely
     /// moved Arkanoid's paddle, the paddle not at all, 2026-12-18).
     func beginMouseFrame() {
-        #if os(macOS)
         rnf_paddle_frame(paddle, handle)
+        #if os(macOS)
         guard mouse.captured else { return }
         let (dx, dy) = mouse.takeMotion()
         rn_input_set_axis_value(handle, "ms:dx", Self.pastDeadzone(dx, dialDeadzone))
@@ -1181,6 +1195,9 @@ final class InputManager {
     // MARK: game controllers
 
     func startControllers() {
+        #if os(iOS)
+        _ = gcPaddle   // made on the main thread: it watches for the paddle controller from the start
+        #endif
         // Controller input keeps working while another app (e.g. OBS) is frontmost. The keyboard
         // stays foreground-only (local event monitor).
         GCController.shouldMonitorBackgroundEvents = true

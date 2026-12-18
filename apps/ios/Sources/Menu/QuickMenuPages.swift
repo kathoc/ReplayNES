@@ -296,7 +296,10 @@ enum QuickMenuPages {
         [
             link("controller", "gamecontroller", String(localized: "Controller"),
                  String(localized: "See and change the buttons on a picture of your controller"), .controller),
-            link("bindings", "hand.tap", L("Touch Controls"), L("D-pad size and follow, opacity, turbo buttons and vibration of the on-screen controls"), .bindings),
+            // Six rows at most: while the TAITO Paddle & Trackball is plugged in, its page takes Touch Controls' row
+            // (a physical controller in hand; Touch Controls comes back when it is unplugged).
+            PaddlePages.link(m.input).first
+                ?? link("bindings", "hand.tap", L("Touch Controls"), L("D-pad size and follow, opacity, turbo buttons and vibration of the on-screen controls"), .bindings),
             confirmButton(m),
             toggle("dpadPaused", "dpad", String(localized: "D-pad While Paused"),
                    String(localized: "← / → step one frame while paused"), m.dpadStepWhenPaused) { m.dpadStepWhenPaused = $0 },
