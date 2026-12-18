@@ -502,7 +502,7 @@ void InputRouter::setPaddleSpeed(bool ball, double speed) {
 void InputRouter::bindPaddleButton(const std::string& physical, const std::string& action) {
   std::vector<std::string> others;
   for (const rnf_binding& b : bindings())
-    if (physical == b.input && action != b.action && std::strncmp(b.action, "hk.", 3) != 0) others.push_back(b.action);
+    if (physical == b.input && action != b.action) others.push_back(b.action);  // a button does one thing
   for (const std::string& a : others) unbind(physical, a);
   bind(physical, action);
 }
@@ -1749,6 +1749,18 @@ void InputRouter::paddleEvent(int usage, bool down, double t) {
   }
   const std::string id = "pd:b" + std::to_string(usage);
   if (down && captureFrom(id, false)) return;
+  // A button of the Quick Menu (white by default) opens and closes it, from a game or the menus.
+  if (menuIds_.count(id)) {
+    if (down && onMenuButton) onMenuButton();
+    return;
+  }
+  // The menus and the library: right purple confirms, left purple goes back (the paddle moves: paddleMenuSteps).
+  if ((usage == 29 || usage == 30) && (ui_ || paddleNav_.count(usage))) {
+    if (down) paddleNav_.insert(usage);
+    else paddleNav_.erase(usage);
+    if (onPaddleNav) onPaddleNav(usage == 30, down);
+    return;
+  }
   if (!down) {  // a release always reaches the engine
     pressed_.erase(id);
     rn_input_set_pressed(in_, id.c_str(), 0);
@@ -1756,6 +1768,8 @@ void InputRouter::paddleEvent(int usage, bool down, double t) {
     setPressed(id, true, t, true);
   }
 }
+
+int InputRouter::paddleMenuSteps() { return ui_ && paddle_ ? rnf_paddle_menu_steps(paddle_) : 0; }
 
 void InputRouter::releaseControllers() {
   rn_input_release_prefix(in_, "gc");

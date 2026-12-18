@@ -301,8 +301,11 @@ Pairs defaults(rnf_keyboard_scheme scheme = RNF_KEYBOARD_MACOS, bool stick = fal
       }
     }
     // The TAITO Paddle & Trackball (pd:, frontend/src/paddle.cpp; the user's choice on the Mac, 2026-12-18): the
-    // paddle and the trackball turn player 1's dial / trackball; the two purple buttons are button 1, white
-    // button 2, pink the coin, light blue the start.
+    // paddle and the trackball turn player 1's dial / trackball; the two purple buttons are button 1, pink the
+    // coin, light blue the start, white the Quick Menu (2026-12-18, on the Legion Tab: the controller alone
+    // plays, the menus included - InputRouter: the paddle moves the selection, right purple confirms, left
+    // purple goes back).
+    out.emplace_back("pd:b26", "hk.menu");
     for (auto& a : activeLayout.axes) {
       if (a.id[1] != '1' || !a.relative) continue;
       if (a.id == "p1.axis.x") { out.emplace_back("pd:paddle", a.id); out.emplace_back("pd:ball.x", a.id); }
@@ -312,7 +315,6 @@ Pairs defaults(rnf_keyboard_scheme scheme = RNF_KEYBOARD_MACOS, bool stick = fal
       std::vector<Fire> list = fire[0];
       std::stable_sort(list.begin(), list.end());
       if (!list.empty()) { out.emplace_back("pd:b29", list[0].id); out.emplace_back("pd:b30", list[0].id); }
-      if (list.size() > 1) out.emplace_back("pd:b26", list[1].id);
     }
     for (auto& b : activeLayout.buttons) {
       if (b.id == "p1.coin") out.emplace_back("pd:b23", b.id);
@@ -892,7 +894,23 @@ char* rnf_input_add_device_defaults(const char* config_json, rnf_keyboard_scheme
     bool any = false;
     for (const rn::Json& e : bindings.items())
       any = any || (hasPrefix(e["input"].asString(), prefix) && game(e["action"].asString()));
-    if (any) continue;
+    if (any) {
+      // The paddle controller's hotkeys (white: the Quick Menu) come to a profile saved before them - on a
+      // button the profile leaves free only (a button the user gave a game action keeps it).
+      if (std::strcmp(prefix, "pd:") != 0) continue;
+      for (auto& p : defaults(scheme, stick != 0)) {
+        if (!hasPrefix(p.first, prefix) || game(p.second)) continue;
+        bool used = false;
+        for (const rn::Json& e : bindings.items()) used = used || e["input"].asString() == p.first;
+        if (used) continue;
+        rn::Json e = rn::Json::object();
+        e.set("action", p.second);
+        e.set("input", p.first);
+        bindings.push(e);
+        added = true;
+      }
+      continue;
+    }
     for (auto& p : defaults(scheme, stick != 0)) {
       if (!hasPrefix(p.first, prefix) || !game(p.second)) continue;
       rn::Json e = rn::Json::object();

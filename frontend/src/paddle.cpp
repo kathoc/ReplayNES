@@ -31,6 +31,8 @@ float pastDeadzone(float v, float dz) {  // the desktop's InputRouter, the Mac's
   return std::copysign(dz + (1 - dz) * a, v);
 }
 
+constexpr float kMenuPaddleCounts = 12, kMenuBallCounts = 24;  // counts a menu step (rnf_paddle_menu_steps)
+
 std::string buttonId(int usage) { return "pd:b" + std::to_string(usage); }
 }  // namespace
 
@@ -38,6 +40,7 @@ struct rnf_paddle {
   std::mutex m;
   int paddle = 0, ballX = 0, ballY = 0;  // counts since the last frame
   unsigned buttons = 0;                  // bit i: usage kFirstUsage + i
+  float menu = 0;                        // rnf_paddle_menu_steps: the part of a step turned so far
 };
 
 extern "C" {
@@ -110,11 +113,23 @@ void rnf_paddle_frame(rnf_paddle* p, rn_input* in) {
   rn_input_set_axis_value(in, "pd:ball.y", pastDeadzone(float(by) * ball / kBallCounts, dz));
 }
 
+int rnf_paddle_menu_steps(rnf_paddle* p) {
+  if (!p) return 0;
+  std::lock_guard<std::mutex> g(p->m);
+  // A step: about a sixteenth of a turn of the paddle; the trackball rolled right / left steps too.
+  p->menu += float(p->paddle) / kMenuPaddleCounts + float(p->ballX) / kMenuBallCounts;
+  p->paddle = p->ballX = p->ballY = 0;
+  const int steps = int(p->menu);  // toward zero: the rest stays for the next turn
+  p->menu -= float(steps);
+  return steps;
+}
+
 void rnf_paddle_release(rnf_paddle* p, rn_input* in) {
   if (!p) return;
   {
     std::lock_guard<std::mutex> g(p->m);
     p->paddle = p->ballX = p->ballY = 0;
+    p->menu = 0;
     p->buttons = 0;
   }
   if (!in) return;

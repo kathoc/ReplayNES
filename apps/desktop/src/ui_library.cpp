@@ -214,6 +214,13 @@ void UI::handleLibraryInput(double now, size_t cardCount, size_t pages, bool her
     libWheel_ -= libWheel_ > 0 ? 1 : -1;
   }
   int n = int(cardCount);
+  // The paddle: card after card in their order, over the pages' edges (from the top row: the first card).
+  if (paddleSteps_ && n > 0 && !dx && !dy) {
+    libFocus_ = libFocus_ < 0 ? libPage_ * perPage : std::clamp(libFocus_ + paddleSteps_, 0, n - 1);
+    libPage_ = libFocus_ / perPage;
+    libMoved_ = true;
+  }
+  paddleSteps_ = 0;
   if (dx || dy) libMoved_ = true;
   // Top to bottom: the filter / sort / search row (top bar), the Continue card, the game cards.
   if (libFocus_ == kFocusHero) {

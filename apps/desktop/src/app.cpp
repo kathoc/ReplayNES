@@ -529,6 +529,12 @@ int App::run(const AppOptions& opt) {
   input_->onPaddleChanged = [this] { ui_->inputLayoutChanged(); };  // Controls shows / hides its page
   input_->startPaddle();
   input_->onMenuButton = [this] { ui_->toggleMenu(); };
+  // The paddle controller's purple buttons in the menus: right confirms, left goes back (the face button that
+  // does so here: Settings' confirm button).
+  input_->onPaddleNav = [this](bool confirm, bool down) {
+    padNav_.virtualButton(confirm == settings_.southConfirm ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST, down);
+    if (down) ui_->padUsed();
+  };
   if (platform_.touchControls) {  // docs/design/TOUCH_ANDROID.md
     input_->setTouchEnabled(true);
     TouchControls::Host th;
@@ -837,6 +843,7 @@ int App::run(const AppOptions& opt) {
     ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasGamepad;  // fed from the events (PadNavFeed)
     padNav_.setSuppressed(ui_->textEntryOwnsPad());
     if (padNav_.takeActivity()) ui_->padUsed();
+    ui_->paddleSteps(input_->paddleMenuSteps());
     if (touch_) {
       TouchControls::Frame tf;
       tf.widthPx = w;

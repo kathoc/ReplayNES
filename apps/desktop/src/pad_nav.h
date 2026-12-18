@@ -60,6 +60,13 @@ class PadNavFeed {
     publish();
   }
 
+  /// A button of a controller that is no SDL gamepad (the TAITO Paddle & Trackball's purple buttons: confirm /
+  /// back), merged with the pads like another one.
+  void virtualButton(SDL_GamepadButton button, bool down) {
+    if (button < 0 || button >= SDL_GAMEPAD_BUTTON_COUNT) return;
+    pads_[kVirtualPad].button[size_t(button)] = down;
+    publish();
+  }
   /// Feeds nothing to ImGui while on (all keys released); the pads' state is still followed.
   void setSuppressed(bool on) {
     if (on == suppressed_) return;
@@ -82,6 +89,7 @@ class PadNavFeed {
   }
 
  private:
+  static constexpr SDL_JoystickID kVirtualPad = 0;  // SDL never gives a gamepad id 0
   struct Pad {
     std::array<bool, SDL_GAMEPAD_BUTTON_COUNT> button{};
     std::array<float, SDL_GAMEPAD_AXIS_COUNT> axis{};

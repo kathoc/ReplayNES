@@ -1035,7 +1035,7 @@ final class InputManager {
         var saved = ""
         if let t = rn_input_save_json(edit) { saved = String(cString: t); rn_string_free(t) }
         if let c = InputCatalog.parse(saved) {
-            for b in c.bindings where b.input == physical && b.action != action && !b.action.hasPrefix("hk.") {
+            for b in c.bindings where b.input == physical && b.action != action {   // a button does one thing
                 _ = rn_input_unbind(edit, b.input, b.action)
             }
         }

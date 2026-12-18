@@ -168,6 +168,9 @@ class UI : public DialogHost {
   CrtSettings crtSettings() const;
   /// A controller button / stick was used (prompts follow the controller).
   void padUsed();
+  /// The paddle controller's steps this frame (InputRouter::paddleMenuSteps): the library moves its selection
+  /// card by card through every page, the menus a row (+ = right / down).
+  void paddleSteps(int n) { paddleSteps_ = n; }
   /// A key / mouse button (not touch) was used: a text field activated by them gets no on-screen
   /// keyboard in Auto outside Gaming Mode.
   void keyboardOrMouseUsed() { lastInputKeyboardOrMouse_ = true; }
@@ -394,6 +397,7 @@ class UI : public DialogHost {
   double noticeTime_ = 0;
   double noticeSeconds_ = 4.0;
   // Library.
+  int paddleSteps_ = 0;  // this frame's (paddleSteps), taken by the library or the menu
   int libFocus_ = -1;  // -1: the Continue card, -3: the filter / sort / search row, else a game card index (all pages)
   int libBar_ = 0;     // focused item of that row
   int libPage_ = 0;

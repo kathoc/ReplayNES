@@ -369,7 +369,7 @@ TEST_CASE("P arcade defaults: MAME's keys play every game, the mouse a game with
   // The TAITO Paddle & Trackball (pd:): the paddle and the trackball turn the dial, purple fires, pink the coin,
   // light blue the start (the user's choice, 2026-12-18).
   for (const char* want : {"pd:paddle=p1.axis.x", "pd:ball.x=p1.axis.x", "pd:b29=p1.b1", "pd:b30=p1.b1", "pd:b23=p1.coin",
-                           "pd:b24=p1.start"}) {
+                           "pd:b24=p1.start", "pd:b26=hk.menu"}) {
     if (!p.count(want)) std::printf("    missing: %s\n", want);
     CHECK(p.count(want));
   }

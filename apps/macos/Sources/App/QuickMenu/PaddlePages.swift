@@ -44,7 +44,7 @@ enum PaddlePages {
     /// alone (InputManager.bindPaddleButton); X clears the action's paddle buttons.
     static func buttons(_ input: InputManager, config c: InputCatalog.Config, menu: QuickMenuController,
                         capturing: String?, setCapturing: @escaping (String?) -> Void) -> QMContent {
-        let actions = InputCatalog.allActions.filter { $0.group != .hotkey }
+        let actions = InputCatalog.allActions.filter { $0.group != .hotkey || $0.id == "hk.menu" }
         var pages: [[InputAction]] = []
         var i = 0
         while i < actions.count { pages.append(Array(actions[i..<min(actions.count, i + 6)])); i += 6 }

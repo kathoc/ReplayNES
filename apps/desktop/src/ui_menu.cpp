@@ -90,7 +90,7 @@ static bool paddleAction(size_t row, rnf_action_info* out) {
   size_t n = 0;
   for (size_t i = 0; i < rnf_input_action_count(); ++i) {
     rnf_action_info a{};
-    if (!rnf_input_action_get(i, &a) || a.group == RNF_GROUP_HOTKEY) continue;
+    if (!rnf_input_action_get(i, &a) || (a.group == RNF_GROUP_HOTKEY && std::strcmp(a.id, "hk.menu") != 0)) continue;
     if (n++ == row) { *out = a; return true; }
   }
   return false;
@@ -214,6 +214,8 @@ void UI::handleMenuInput(double now) {
   if (pressed(ImGuiKey_GamepadDpadRight, true) || pressed(ImGuiKey_RightArrow, true)) dx = 1;
   if (pressed(ImGuiKey_GamepadDpadUp, true) || pressed(ImGuiKey_UpArrow, true)) dy = -1;
   if (pressed(ImGuiKey_GamepadDpadDown, true) || pressed(ImGuiKey_DownArrow, true)) dy = 1;
+  if (!dx && !dy && paddleSteps_) dy = paddleSteps_ > 0 ? 1 : -1;  // the paddle: a row a frame at most
+  paddleSteps_ = 0;
   bool confirm = pressed(confirmKey(), false) || pressed(ImGuiKey_Enter, false) || pressed(ImGuiKey_KeypadEnter, false);
   bool back = pressed(cancelKey(), false) || pressed(ImGuiKey_Backspace, false);
   bool keyX = pressed(kPadX, false) || pressed(ImGuiKey_Delete, false);

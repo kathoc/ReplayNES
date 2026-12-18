@@ -441,6 +441,9 @@ void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down);
 void rnf_paddle_frame(rnf_paddle* p, rn_input* in);
 /* Unplugged, or the game lost the device: nothing held, no motion pending. */
 void rnf_paddle_release(rnf_paddle* p, rn_input* in);
+/** While a menu or the library has the controller instead of a game: the steps the paddle (or the trackball
+ *  rolled left / right) turned since the last call, + = right; takes the motion (any thread). */
+int rnf_paddle_menu_steps(rnf_paddle* p);
 /* A speed factor (0.25 - 4, nine steps of sqrt 2) and a slider's position (0..1) both ways. */
 double rnf_paddle_speed_from_slider(float position);
 float rnf_paddle_speed_slider(double speed);

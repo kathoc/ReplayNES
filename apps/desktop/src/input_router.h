@@ -169,7 +169,12 @@ class InputRouter {
   void setPaddleSpeed(bool ball, double speed);
   /// Controls > Paddle & Trackball > Buttons: the device button does `action` alone (a button does one thing).
   void bindPaddleButton(const std::string& physical, const std::string& action);
-  std::function<void()> onPaddleChanged;  // plugged in / out (the main thread)
+  std::function<void()> onPaddleChanged;
+  /// The paddle controller in the menus / the library (main thread): right purple (confirm) or left purple
+  /// (back) pressed or released.
+  std::function<void(bool confirm, bool down)> onPaddleNav;
+  /// The steps the paddle turned while the UI has the controller (each frame; + = right / down).
+  int paddleMenuSteps();  // plugged in / out (the main thread)
 
   uint64_t pressSequence() const { return pressSeq_.load(); }
   /// Time of the latest physical change that reached the game (latency measurement).
@@ -339,6 +344,7 @@ class InputRouter {
   std::atomic<bool> paddleRun_{false}, paddleConnected_{false}, paddleViaHid_{false};
   uint32_t paddleEvent_ = 0;                  // SDL user event: code = HID usage (0: plugged), data1 = down
   std::map<SDL_MouseID, bool> paddleMice_;    // the OS mice that are the controller (by name)
+  std::set<int> paddleNav_;                   // purple buttons pressed as the menus' confirm / back
   double paddleSpeed_ = 1, ballSpeed_ = 1;
   int lastSlot_ = -1;
   bool pausedStepMode_ = false;
