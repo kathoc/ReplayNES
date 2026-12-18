@@ -439,11 +439,14 @@ void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down);
 /* Emulation thread, before a frame's input is sampled: the motion since the last call, at the input's speeds,
  * past the layout's dial dead zone (the smallest turn moves the game). */
 void rnf_paddle_frame(rnf_paddle* p, rn_input* in);
-/* Unplugged, or the game lost the device: nothing held, no motion pending. */
+/* Unplugged, or the game lost the device: the game's inputs let go, no motion pending. What the controller
+ * holds (rnf_paddle_buttons) stays: a button still held is no new press at the next report. */
 void rnf_paddle_release(rnf_paddle* p, rn_input* in);
-/** While a menu or the library has the controller instead of a game: the steps the paddle (or the trackball
- *  rolled left / right) turned since the last call, + = right; takes the motion (any thread). */
+/** While a menu or the library has the controller instead of a game: the steps the paddle turned since the
+ *  last call, + = right; takes its motion (any thread). */
 int rnf_paddle_menu_steps(rnf_paddle* p);
+/** The same: the trackball's counts since the last call (x right +, y down +; the menus' pointer). */
+void rnf_paddle_take_ball(rnf_paddle* p, int* dx, int* dy);
 /* A speed factor (0.25 - 4, nine steps of sqrt 2) and a slider's position (0..1) both ways. */
 double rnf_paddle_speed_from_slider(float position);
 float rnf_paddle_speed_slider(double speed);

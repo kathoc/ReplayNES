@@ -1770,6 +1770,10 @@ void InputRouter::paddleEvent(int usage, bool down, double t) {
 }
 
 int InputRouter::paddleMenuSteps() { return ui_ && paddle_ ? rnf_paddle_menu_steps(paddle_) : 0; }
+void InputRouter::paddleBall(int& dx, int& dy) {
+  dx = dy = 0;
+  if (ui_ && paddle_) rnf_paddle_take_ball(paddle_, &dx, &dy);
+}
 
 void InputRouter::releaseControllers() {
   rn_input_release_prefix(in_, "gc");

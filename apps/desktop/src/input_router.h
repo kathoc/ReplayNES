@@ -174,7 +174,9 @@ class InputRouter {
   /// (back) pressed or released.
   std::function<void(bool confirm, bool down)> onPaddleNav;
   /// The steps the paddle turned while the UI has the controller (each frame; + = right / down).
-  int paddleMenuSteps();  // plugged in / out (the main thread)
+  int paddleMenuSteps();
+  /// The trackball's counts while the UI has the controller (each frame): the menus' pointer.
+  void paddleBall(int& dx, int& dy);  // plugged in / out (the main thread)
 
   uint64_t pressSequence() const { return pressSeq_.load(); }
   /// Time of the latest physical change that reached the game (latency measurement).

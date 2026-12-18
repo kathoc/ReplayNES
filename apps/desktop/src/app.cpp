@@ -21,6 +21,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -109,6 +110,11 @@ class App {
   std::unique_ptr<UpdateService> updates_;
   bool restart_ = false;  // quit, then start the newest installed version (an update)
   PadNavFeed padNav_;
+  // The trackball as the menus' mouse (paddlePointer): on since it moved, until the paddle, a controller or a
+  // finger is used; the right purple button clicks meanwhile (paddleClick_: its press clicked, so its release).
+  bool paddlePointer_ = false, paddleClick_ = false;
+  void paddlePointer(int dx, int dy);
+  void endPaddlePointer();
   DisplayScheduler sched_;
   rnf_input_deadline* deadline_ = nullptr;
   rnf_input_deadline* cpuWork_ = nullptr;  // CPU part of the work only (CRT build-ahead budget)
@@ -362,7 +368,10 @@ void App::handleEvent(const SDL_Event& reported, double now) {
       if (e.button.which == SDL_TOUCH_MOUSEID) ui_->touchUsed();
       else ui_->keyboardOrMouseUsed();
       break;
-    case SDL_EVENT_FINGER_DOWN: ui_->touchUsed(); break;
+    case SDL_EVENT_FINGER_DOWN:
+      ui_->touchUsed();
+      endPaddlePointer();
+      break;
     default: break;
   }
   // SDL event timestamps (SDL_GetTicksNS) -> our CLOCK_MONOTONIC seconds.
@@ -390,6 +399,29 @@ void App::handleEvent(const SDL_Event& reported, double now) {
     default: break;
   }
   input_->handleEvent(e, evTime, ui_->wantsKeyboard());
+}
+
+// The trackball in the menus: the pointer moves as a mouse's would (about a pixel a count at a desktop's
+// scale, the display's density on a tablet), drawn by ImGui (no OS pointer comes with it on Android).
+void App::paddlePointer(int dx, int dy) {
+  ImGuiIO& io = ImGui::GetIO();
+  float scale = window_ ? SDL_GetWindowDisplayScale(window_) : 1;
+  if (!(scale > 0)) scale = 1;
+  const float k = 1.5f * scale;
+  ImVec2 at = ImGui::IsMousePosValid(&io.MousePos) && paddlePointer_ ? io.MousePos : ImVec2(io.DisplaySize.x / 2, io.DisplaySize.y / 2);
+  at.x = std::clamp(at.x + float(dx) * k, 0.f, io.DisplaySize.x - 1);
+  at.y = std::clamp(at.y + float(dy) * k, 0.f, io.DisplaySize.y - 1);
+  io.AddMousePosEvent(at.x, at.y);
+  io.MouseDrawCursor = true;
+  if (!paddlePointer_) ui_->keyboardOrMouseUsed();
+  paddlePointer_ = true;
+}
+
+void App::endPaddlePointer() {
+  if (!paddlePointer_) return;
+  paddlePointer_ = false;
+  ImGui::GetIO().MouseDrawCursor = false;
+  if (!paddleClick_) ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);  // no hover left behind
 }
 
 int App::run(const AppOptions& opt) {
@@ -532,6 +564,11 @@ int App::run(const AppOptions& opt) {
   // The paddle controller's purple buttons in the menus: right confirms, left goes back (the face button that
   // does so here: Settings' confirm button).
   input_->onPaddleNav = [this](bool confirm, bool down) {
+    if (confirm && (paddleClick_ || (down && paddlePointer_))) {  // the trackball's pointer: a click
+      paddleClick_ = down;
+      ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+      return;
+    }
     padNav_.virtualButton(confirm == settings_.southConfirm ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST, down);
     if (down) ui_->padUsed();
   };
@@ -842,8 +879,18 @@ int App::run(const AppOptions& opt) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_HasGamepad;  // fed from the events (PadNavFeed)
     padNav_.setSuppressed(ui_->textEntryOwnsPad());
-    if (padNav_.takeActivity()) ui_->padUsed();
-    ui_->paddleSteps(input_->paddleMenuSteps());
+    if (padNav_.takeActivity()) {
+      ui_->padUsed();
+      endPaddlePointer();
+    }
+    {
+      const int steps = input_->paddleMenuSteps();
+      if (steps || !input_->uiMode()) endPaddlePointer();  // a game has the controller again: no pointer
+      ui_->paddleSteps(steps);
+      int bx = 0, by = 0;
+      input_->paddleBall(bx, by);
+      if (bx || by) paddlePointer(bx, by);
+    }
     if (touch_) {
       TouchControls::Frame tf;
       tf.widthPx = w;

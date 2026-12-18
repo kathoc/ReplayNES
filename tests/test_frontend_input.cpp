@@ -1052,9 +1052,15 @@ TEST_CASE("paddle: report, frame and speeds") {
   CHECK(std::fabs(axis(5) - 0.6) < 0.01);
   // Release: buttons up, nothing pending.
   rnf_paddle_motion(p, 50, 0, 0);
+  const uint8_t white[5] = {uint8_t(1u << (26 - 22)), 0, 0, 0, 0};  // white (usage 26) held
+  REQUIRE(rnf_paddle_report(p, nullptr, white, 5));
   rnf_paddle_release(p, in);
   CHECK_EQ(bit(6, 2), 0);
   CHECK_EQ(axis(7), 0.0);
+  // Still held after the release (the Quick Menu it opened releases): the next report is no new press.
+  CHECK_EQ(rnf_paddle_buttons(p), 1u << (26 - 22));
+  REQUIRE(rnf_paddle_report(p, nullptr, white, 5));
+  CHECK_EQ(rnf_paddle_buttons(p), 1u << (26 - 22));
   // The slider: nine steps of sqrt 2 around 1.
   CHECK_EQ(rnf_paddle_speed_from_slider(0.5f), 1.0);
   CHECK_EQ(rnf_paddle_speed_from_slider(0.f), 0.25);
@@ -1065,15 +1071,20 @@ TEST_CASE("paddle: report, frame and speeds") {
   char* name = rnf_input_display_name(RNF_KEYBOARD_MACOS, "pd:b23", nullptr);
   CHECK_EQ(std::string(name), "Paddle Pink Button");
   rnf_string_free(name);
-  // The menus: a step 17 of the paddle's counts (right +), 34 of the trackball's x; the rest carries over.
+  // The menus: a step 17 of the paddle's counts (right +); the rest carries over. The trackball is the pointer.
   rnf_paddle_release(p, nullptr);
   rnf_paddle_motion(p, 42, 0, 0);
   CHECK(rnf_paddle_menu_steps(p) == 2);  // 2.47: two, 0.47 left
   rnf_paddle_motion(p, 9, 0, 0);
   CHECK(rnf_paddle_menu_steps(p) == 1);  // 0.47 + 0.53
   rnf_paddle_release(p, nullptr);
-  rnf_paddle_motion(p, 0, -68, 7);
+  rnf_paddle_motion(p, -34, -68, 7);
   CHECK(rnf_paddle_menu_steps(p) == -2);
+  int bx = 0, by = 0;
+  rnf_paddle_take_ball(p, &bx, &by);
+  CHECK((bx == -68 && by == 7));
+  rnf_paddle_take_ball(p, &bx, &by);
+  CHECK((bx == 0 && by == 0));
   rnf_paddle_motion(p, -16, 0, 0);
   CHECK(rnf_paddle_menu_steps(p) == 0);  // not a step yet
   rnf_paddle_release(p, nullptr);

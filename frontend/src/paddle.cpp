@@ -31,9 +31,9 @@ float pastDeadzone(float v, float dz) {  // the desktop's InputRouter, the Mac's
   return std::copysign(dz + (1 - dz) * a, v);
 }
 
-// Counts a menu step (rnf_paddle_menu_steps): 12 and 24 were a step of the speed (x0.71, as the slider's) too
-// fast on the Legion Tab (the user, 2026-12-18).
-constexpr float kMenuPaddleCounts = 17, kMenuBallCounts = 34;
+// Counts a menu step (rnf_paddle_menu_steps): 12 was a step of the speed (x0.71, as the slider's) too fast on
+// the Legion Tab (the user, 2026-12-18).
+constexpr float kMenuPaddleCounts = 17;
 
 std::string buttonId(int usage) { return "pd:b" + std::to_string(usage); }
 }  // namespace
@@ -115,12 +115,23 @@ void rnf_paddle_frame(rnf_paddle* p, rn_input* in) {
   rn_input_set_axis_value(in, "pd:ball.y", pastDeadzone(float(by) * ball / kBallCounts, dz));
 }
 
+void rnf_paddle_take_ball(rnf_paddle* p, int* dx, int* dy) {
+  int x = 0, y = 0;
+  if (p) {
+    std::lock_guard<std::mutex> g(p->m);
+    x = p->ballX; y = p->ballY;
+    p->ballX = p->ballY = 0;
+  }
+  if (dx) *dx = x;
+  if (dy) *dy = y;
+}
+
 int rnf_paddle_menu_steps(rnf_paddle* p) {
   if (!p) return 0;
   std::lock_guard<std::mutex> g(p->m);
-  // The paddle steps; the trackball rolled right / left steps too.
-  p->menu += float(p->paddle) / kMenuPaddleCounts + float(p->ballX) / kMenuBallCounts;
-  p->paddle = p->ballX = p->ballY = 0;
+  // The paddle steps (the trackball is the menus' pointer: rnf_paddle_take_ball).
+  p->menu += float(p->paddle) / kMenuPaddleCounts;
+  p->paddle = 0;
   const int steps = int(p->menu);  // toward zero: the rest stays for the next turn
   p->menu -= float(steps);
   return steps;
@@ -132,7 +143,9 @@ void rnf_paddle_release(rnf_paddle* p, rn_input* in) {
     std::lock_guard<std::mutex> g(p->m);
     p->paddle = p->ballX = p->ballY = 0;
     p->menu = 0;
-    p->buttons = 0;
+    // p->buttons stays: it is what the controller holds now, the next report's edges are from it. Cleared, a
+    // button still held came back as a new press 8 ms later - the white one that had opened the Quick Menu
+    // (setUIMode releases) closed it again at once (the Legion Tab, 2026-12-18).
   }
   if (!in) return;
   rn_input_release_prefix(in, "pd:");
