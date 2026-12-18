@@ -31,7 +31,9 @@ float pastDeadzone(float v, float dz) {  // the desktop's InputRouter, the Mac's
   return std::copysign(dz + (1 - dz) * a, v);
 }
 
-constexpr float kMenuPaddleCounts = 12, kMenuBallCounts = 24;  // counts a menu step (rnf_paddle_menu_steps)
+// Counts a menu step (rnf_paddle_menu_steps): 12 and 24 were a step of the speed (x0.71, as the slider's) too
+// fast on the Legion Tab (the user, 2026-12-18).
+constexpr float kMenuPaddleCounts = 17, kMenuBallCounts = 34;
 
 std::string buttonId(int usage) { return "pd:b" + std::to_string(usage); }
 }  // namespace
@@ -116,7 +118,7 @@ void rnf_paddle_frame(rnf_paddle* p, rn_input* in) {
 int rnf_paddle_menu_steps(rnf_paddle* p) {
   if (!p) return 0;
   std::lock_guard<std::mutex> g(p->m);
-  // A step: about a sixteenth of a turn of the paddle; the trackball rolled right / left steps too.
+  // The paddle steps; the trackball rolled right / left steps too.
   p->menu += float(p->paddle) / kMenuPaddleCounts + float(p->ballX) / kMenuBallCounts;
   p->paddle = p->ballX = p->ballY = 0;
   const int steps = int(p->menu);  // toward zero: the rest stays for the next turn

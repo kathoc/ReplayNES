@@ -1065,15 +1065,16 @@ TEST_CASE("paddle: report, frame and speeds") {
   char* name = rnf_input_display_name(RNF_KEYBOARD_MACOS, "pd:b23", nullptr);
   CHECK_EQ(std::string(name), "Paddle Pink Button");
   rnf_string_free(name);
-  // The menus: a step a twelfth of the paddle's counts (right +), the trackball's x a twenty-fourth; the rest
-  // carries over; a frame of the game's (rnf_paddle_frame) is not one of the menu's.
-  rnf_paddle_motion(p, 30, 0, 0);
-  CHECK(rnf_paddle_menu_steps(p) == 2);  // 2.5: two, a half left
-  rnf_paddle_motion(p, 6, 0, 0);
-  CHECK(rnf_paddle_menu_steps(p) == 1);  // 0.5 + 0.5
-  rnf_paddle_motion(p, 0, -48, 7);
+  // The menus: a step 17 of the paddle's counts (right +), 34 of the trackball's x; the rest carries over.
+  rnf_paddle_release(p, nullptr);
+  rnf_paddle_motion(p, 42, 0, 0);
+  CHECK(rnf_paddle_menu_steps(p) == 2);  // 2.47: two, 0.47 left
+  rnf_paddle_motion(p, 9, 0, 0);
+  CHECK(rnf_paddle_menu_steps(p) == 1);  // 0.47 + 0.53
+  rnf_paddle_release(p, nullptr);
+  rnf_paddle_motion(p, 0, -68, 7);
   CHECK(rnf_paddle_menu_steps(p) == -2);
-  rnf_paddle_motion(p, -11, 0, 0);
+  rnf_paddle_motion(p, -16, 0, 0);
   CHECK(rnf_paddle_menu_steps(p) == 0);  // not a step yet
   rnf_paddle_release(p, nullptr);
   rnf_paddle_motion(p, -2, 0, 0);
