@@ -406,9 +406,43 @@ int rnf_input_default_binding_get(rnf_keyboard_scheme scheme, size_t index, rnf_
 char* rnf_input_default_config_json(rnf_keyboard_scheme scheme);
 char* rnf_input_default_config_json_for_kind(rnf_keyboard_scheme scheme, int stick);
 /* A saved configuration (not the NES layout) with the defaults of an input device it binds no game
- * action to ("kb:", "ms:"): the keyboard and the mouse came after the first arcade releases. NULL
+ * action to ("kb:", "ms:", "pd:"): the keyboard, the mouse and the paddle came after the first arcade releases. NULL
  * when nothing is added. Free with rnf_string_free. */
 char* rnf_input_add_device_defaults(const char* config_json, rnf_keyboard_scheme scheme, int stick);
+/* ------------------------------------------------------------------ paddle & trackball
+ * The TAITO USB Paddle & Trackball Controller (Egret II mini; docs/plans/2026-12-18-paddle-trackball-all-platforms.md):
+ * a HID mouse whose 5-byte report has 9 buttons (HID usages 0x16-0x1E), then X, Y and the wheel (the paddle), all
+ * signed 8-bit. A platform finds it (rnf_paddle_is_device), hands it to an rnf_paddle, and the paddle sets its own
+ * physical ids on an rn_input: "pd:paddle", "pd:ball.x", "pd:ball.y" (relative, like "ms:dx") and "pd:b22" ...
+ * "pd:b30" (buttons by usage). Speeds are input settings (rn_input_set_setting) RNF_PADDLE_SPEED and
+ * RNF_PADDLE_BALL_SPEED, a factor of 1 by default (0.25 - 4). Thread-safe. */
+#define RNF_PADDLE_VENDOR 0x0ae4
+#define RNF_PADDLE_PRODUCT 0x0701
+#define RNF_PADDLE_SPEED "paddle.speed"
+#define RNF_PADDLE_BALL_SPEED "paddle.ballSpeed"
+typedef struct rnf_paddle rnf_paddle;
+int rnf_paddle_is_device(int vendor_id, int product_id);
+/* By name where a platform gives no ids (an OS mouse's name). */
+int rnf_paddle_is_device_name(const char* name);
+rnf_paddle* rnf_paddle_new(void);
+void rnf_paddle_free(rnf_paddle* p);
+/* A raw input report (5 bytes, no report id; a leading report id 0 of 6 bytes is skipped): the buttons now
+ * (rn_input_set_pressed), the motion at the next frame. 0 if it is not such a report. */
+int rnf_paddle_report(rnf_paddle* p, rn_input* in, const uint8_t* report, size_t size);
+/* Motion read some other way (an OS mouse of the device): paddle counts with right positive, the trackball's
+ * X (right +) and Y (down +). */
+void rnf_paddle_motion(rnf_paddle* p, int paddle, int ball_x, int ball_y);
+/* A button read some other way, by HID usage (0x16-0x1E). */
+void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down);
+/* Emulation thread, before a frame's input is sampled: the motion since the last call, at the input's speeds,
+ * past the layout's dial dead zone (the smallest turn moves the game). */
+void rnf_paddle_frame(rnf_paddle* p, rn_input* in);
+/* Unplugged, or the game lost the device: nothing held, no motion pending. */
+void rnf_paddle_release(rnf_paddle* p, rn_input* in);
+/* A speed factor (0.25 - 4, nine steps of sqrt 2) and a slider's position (0..1) both ways. */
+double rnf_paddle_speed_from_slider(float position);
+float rnf_paddle_speed_slider(double speed);
+
 /* Controller hotkeys of layout 1 (<= 0.1.x) and layouts 2-7 (pairs in a = input, b = action). */
 rnf_list* rnf_input_legacy_controller_hotkeys(void);
 rnf_list* rnf_input_controller_hotkeys(void);
@@ -428,6 +462,8 @@ int rnf_input_config_turbo_duty(const rnf_input_config* c);
 int rnf_input_config_button_turbo(const rnf_input_config* c, const char* id, int* period, int* duty);
 const char* rnf_input_config_socd(const rnf_input_config* c);
 double rnf_input_config_analog_threshold(const rnf_input_config* c);
+/* A device setting (rn_input_set_setting; RNF_PADDLE_SPEED ...), fallback when not set. */
+double rnf_input_config_setting(const rnf_input_config* c, const char* key, double fallback);
 
 /* Migration / reset plans over a binding table: *unbind and *bind receive (input, action) pairs
  * (empty lists when there is nothing to do). Apply unbinds first, then binds. */
@@ -759,7 +795,8 @@ typedef enum rnf_menu_feature {
   RNF_MENU_FEATURE_TOUCH = 1u << 15,        /* Controls > Touch Controls (a touch screen to play on: Android; in Keyboard's place) */
   RNF_MENU_FEATURE_IMPORT = 1u << 16,       /* App > Folders > Add ROMs (a system file picker copies into the ROM folder: Android) */
   RNF_MENU_FEATURE_SHARE_LOG = 1u << 17,    /* App > Folders > Share Log (the app's log file to another app: Android) */
-  RNF_MENU_FEATURE_ORIENTATION = 1u << 18   /* App > Screen Orientation (Automatic / Landscape / Portrait: Android) */
+  RNF_MENU_FEATURE_ORIENTATION = 1u << 18,  /* App > Screen Orientation (Automatic / Landscape / Portrait: Android) */
+  RNF_MENU_FEATURE_PADDLE = 1u << 19        /* Controls > Paddle & Trackball (a reader of the TAITO controller, rnf_paddle) */
 } rnf_menu_feature;
 typedef enum rnf_menu_page_kind {
   RNF_MENU_PAGE_TILES = 0,    /* one row of large icon tiles (Quick Menu, Retry, Share, Game) */

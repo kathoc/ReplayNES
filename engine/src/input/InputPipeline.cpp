@@ -103,6 +103,19 @@ void InputPipeline::setSocd(Socd s) {
   socd_ = s;
 }
 
+Status InputPipeline::setSetting(const std::string& key, double value) {
+  if (key.empty() || !std::isfinite(value)) return Error(Err::InvalidArg, "bad input setting");
+  std::lock_guard<std::mutex> g(m_);
+  settings_[key] = value;
+  return Status::Ok();
+}
+
+double InputPipeline::setting(const std::string& key, double fallback) const {
+  std::lock_guard<std::mutex> g(m_);
+  auto it = settings_.find(key);
+  return it == settings_.end() ? fallback : it->second;
+}
+
 Status InputPipeline::setAnalogThreshold(float t) {
   if (!(t > 0.f && t < 1.f)) return Error(Err::InvalidArg, "threshold must be in (0,1)");
   std::lock_guard<std::mutex> g(m_);
@@ -284,6 +297,11 @@ std::string InputPipeline::toJson() const {
   }
   j.set("socd", socdName(socd_));
   j.set("analogThreshold", double(threshold_));
+  if (!settings_.empty()) {  // only when set, so configurations without it read back unchanged
+    Json s = Json::object();
+    for (auto& kv : settings_) s.set(kv.first, kv.second);
+    j.set("settings", s);
+  }
   return j.dump();
 }
 
@@ -316,12 +334,17 @@ Status InputPipeline::fromJson(const std::string& text) {
   if (!s.empty() && s != "last_wins" && s != "allow" && s != "neutral") return Error(Err::InvalidArg, "bad socd policy");
   double th = j["analogThreshold"].asDouble(0.5);
   if (!(th > 0 && th < 1)) return Error(Err::InvalidArg, "bad analog threshold");
+  std::map<std::string, double> settings;
+  if (j["settings"].isObject())
+    for (auto& kv : j["settings"].members())
+      if (kv.second.isNumber() && std::isfinite(kv.second.asDouble())) settings[kv.first] = kv.second.asDouble();
   bind_ = std::move(nb);
   period_ = uint32_t(period);
   duty_ = uint32_t(duty);
   buttonTurbo_ = std::move(bt);
   socd_ = so;
   threshold_ = float(th);
+  settings_ = std::move(settings);
   return Status::Ok();
 }
 

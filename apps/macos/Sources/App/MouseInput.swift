@@ -4,44 +4,41 @@
 // default bindings of another core's layout already use (Arkanoid's dial = ms:dx).
 //
 // Read raw from IOHID (Input Monitoring permission): the wheel's counts arrive without the system's scroll
-// acceleration. The TAITO USB Paddle & Trackball Controller (Egret II mini; 0x0ae4:0x0701, measured 2026-12-18)
-// reports its paddle as the wheel (right = negative, about 8x the trackball's counts) and its buttons as
-// usages 23-30: the paddle turns the dial with the trackball, pink / white / blue are buttons 1-3.
+// acceleration. The TAITO USB Paddle & Trackball Controller (Egret II mini) is not a mouse here: its values go to
+// the frontend core's rnf_paddle ("pd:" ids, its own speeds and buttons;
+// docs/plans/2026-12-18-paddle-trackball-all-platforms.md), whether or not the game takes the pointer.
 // SPDX-License-Identifier: GPL-2.0-or-later
 #if os(macOS)
 import AppKit
+import IOKit
 import IOKit.hid
 
 final class MouseInput {
-    /// The TAITO paddle & trackball: its paddle is the wheel.
-    static let taitoVendor = 0x0ae4, taitoProduct = 0x0701
-    /// Raw counts per dial unit and frame (the desktop's kDialPixels counts accelerated pointer pixels, 40;
-    /// a raw count is far coarser): the trackball about 1.7 counts a frame turned by hand, the paddle about 15;
-    /// 8 / 40 at first, twice as fast after the user tried Arkanoid ("2段階くらい感度を上げて")
-    /// (measured 2026-12-18). The dial is a speed past the core's dead zone (InputManager.beginMouseFrame).
-    /// Tunable while trying them: defaults write <bundle id> mouseTrackballCounts / mousePaddleCounts.
-    static var trackballCounts: Float { tuned("mouseTrackballCounts", 4) }
-    static var paddleCounts: Float { tuned("mousePaddleCounts", 20) }
     static let stickCounts: Float = 400, leverNotch: Float = 0.1
-    private static func tuned(_ key: String, _ value: Float) -> Float {
-        let v = UserDefaults.standard.double(forKey: key)
-        return v > 0 ? Float(v) : value
-    }
+    /// Raw counts per dial unit and frame of a mouse (the desktop's kDialPixels).
+    static let dialCounts: Float = 40
 
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     private let lock = NSLock()
     private var dx: Float = 0, dy: Float = 0        // dial units since the last frame (lock)
     private var x: Float = 0, y: Float = 0, lever: Float = 0
-    private var pressed: [String: Bool] = [:]
-    private var buttonsDown: [Int: Bool] = [:]       // by HID button usage (lock)
-    private func idFor(taito: Bool, usage: Int) -> String? {
-        if taito { return [29: "ms:left", 30: "ms:left", 23: "ms:coin", 24: "ms:start", 26: "ms:right"][usage] }
-        return [1: "ms:left", 2: "ms:right", 3: "ms:middle"][usage]
-    }
+    private var pressed: [String: Bool] = [:]       // ms: ids (lock)
     private(set) var opened = false
     /// The game has the mouse (main thread): the pointer is hidden and held still, motion goes to the game.
     private(set) var captured = false
+    /// A game plays (not behind a menu, the app active; main thread): the paddle controller's values go to it.
+    private var paddleLive = false
     weak var input: InputManager?
+
+    /// The TAITO Paddle & Trackball (rnf_paddle): its report parsed by the core, its "pd:" ids.
+    let paddle = rnf_paddle_new()!
+    /// Plugged in (main thread; IOKit's notifications, which need no permission).
+    private(set) var paddleConnected = false {
+        didSet { if paddleConnected != oldValue { onPaddleChange?() } }
+    }
+    var onPaddleChange: (() -> Void)?
+    private var notifyPort: IONotificationPortRef?
+    private var arrived: io_iterator_t = 0, left: io_iterator_t = 0
 
     init() {
         IOHIDManagerSetDeviceMatching(manager, [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop,
@@ -52,6 +49,58 @@ final class MouseInput {
             Unmanaged<MouseInput>.fromOpaque(ctx).takeUnretainedValue().handle(value)
         }, me)
         IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        watchPaddle()
+    }
+
+    deinit { rnf_paddle_free(paddle) }
+
+    /// IOKit matching notifications for the paddle controller (vendor / product): arrivals and removals.
+    private func watchPaddle() {
+        guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        notifyPort = port
+        CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(port).takeUnretainedValue(), .defaultMode)
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        func matching() -> CFDictionary {
+            let d = IOServiceMatching(kIOHIDDeviceKey) as NSMutableDictionary
+            d[kIOHIDVendorIDKey] = Int(RNF_PADDLE_VENDOR)
+            d[kIOHIDProductIDKey] = Int(RNF_PADDLE_PRODUCT)
+            return d
+        }
+        let callback: IOServiceMatchingCallback = { ctx, iterator in
+            guard let ctx else { return }
+            Unmanaged<MouseInput>.fromOpaque(ctx).takeUnretainedValue().paddleDevicesChanged(iterator)
+        }
+        IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, matching(), callback, me, &arrived)
+        IOServiceAddMatchingNotification(port, kIOTerminatedNotification, matching(), callback, me, &left)
+        paddleDevicesChanged(arrived)
+        paddleDevicesChanged(left)
+    }
+
+    private func paddleDevicesChanged(_ iterator: io_iterator_t) {
+        var any = false
+        while case let s = IOIteratorNext(iterator), s != 0 { any = true; IOObjectRelease(s) }
+        guard any else { return }
+        // Count what is there now (an arrival and a removal can come in either order).
+        var it: io_iterator_t = 0
+        let d = IOServiceMatching(kIOHIDDeviceKey) as NSMutableDictionary
+        d[kIOHIDVendorIDKey] = Int(RNF_PADDLE_VENDOR)
+        d[kIOHIDProductIDKey] = Int(RNF_PADDLE_PRODUCT)
+        var count = 0
+        if IOServiceGetMatchingServices(kIOMainPortDefault, d, &it) == KERN_SUCCESS {
+            while case let s = IOIteratorNext(it), s != 0 { count += 1; IOObjectRelease(s) }
+            IOObjectRelease(it)
+        }
+        paddleConnected = count > 0
+        NSLog("ReplayNES: paddle & trackball %@", paddleConnected ? "connected" : "not connected")
+        if paddleConnected { requestAndOpen() } else { rnf_paddle_release(paddle, input?.handle) }
+    }
+
+    /// Opens the mice, asking for Input Monitoring when it is not given yet (the dialog once; System Settings later).
+    private func requestAndOpen() {
+        openIfNeeded()
+        if !opened && IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted {
+            _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+        }
     }
 
     /// Opens the mice (asks for Input Monitoring the first time). Started when a game that uses the mouse plays.
@@ -64,6 +113,13 @@ final class MouseInput {
         let r = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         opened = r == kIOReturnSuccess
         NSLog("ReplayNES: mouse input %@ (IOHIDManagerOpen %d)", opened ? "open" : "not open", r)
+    }
+
+    /// Main thread: a game plays (or a menu / the library / another app took over: nothing held, nothing pending).
+    func setPaddleLive(_ on: Bool) {
+        guard on != paddleLive else { return }
+        paddleLive = on
+        if on { if paddleConnected { requestAndOpen() } } else { rnf_paddle_release(paddle, input?.handle) }
     }
 
     /// Main thread: the game takes the mouse, or gives it back (a menu, the library, Esc, the app inactive).
@@ -89,60 +145,63 @@ final class MouseInput {
         dx = 0; dy = 0
         if !on { x = 0; y = 0; lever = 0 }
         let held = pressed.filter(\.value).map(\.key)
-        if !on { pressed.removeAll(); buttonsDown.removeAll() }
+        if !on { pressed.removeAll() }
         lock.unlock()
         if !on, let h = input?.handle { for id in held { rn_input_set_pressed(h, id, 0) } }
     }
 
     private func handle(_ value: IOHIDValue) {
-        guard captured else { return }
         let e = IOHIDValueGetElement(value)
         let page = Int(IOHIDElementGetUsagePage(e)), usage = Int(IOHIDElementGetUsage(e))
-        let v = Float(IOHIDValueGetIntegerValue(value))
+        let raw = IOHIDValueGetIntegerValue(value)
         let device = IOHIDElementGetDevice(e)
         let vendor = IOHIDDeviceGetProperty(device, kIOHIDVendorIDKey as CFString) as? Int ?? 0
         let product = IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? Int ?? 0
-        let taito = vendor == Self.taitoVendor && product == Self.taitoProduct
+        if rnf_paddle_is_device(Int32(vendor), Int32(product)) != 0 {
+            handlePaddle(page: page, usage: usage, value: raw)
+            return
+        }
+        guard captured else { return }
+        let v = Float(raw)
         if page == kHIDPage_GenericDesktop {
             guard v != 0 else { return }
             lock.lock()
             switch usage {
             case kHIDUsage_GD_X:
-                dx += v / Self.trackballCounts
+                dx += v / Self.dialCounts
                 x = min(1, max(-1, x + v / Self.stickCounts))
             case kHIDUsage_GD_Y:
-                dy += v / Self.trackballCounts
+                dy += v / Self.dialCounts
                 y = min(1, max(-1, y + v / Self.stickCounts))
             case kHIDUsage_GD_Wheel:
-                if taito { dx -= v / Self.paddleCounts }   // the paddle: right = negative = the dial to the right
-                else { lever = min(1, max(-1, lever + v * Self.leverNotch)) }
+                lever = min(1, max(-1, lever + v * Self.leverNotch))
             default: break
             }
             lock.unlock()
             input?.setMouseAxes(x: x, y: y, lever: lever)
         } else if page == kHIDPage_Button {
-            // The TAITO controller (the user's choice, 2026-12-18): the two purple buttons fire (button 1), pink
-            // is the coin, light blue the start, white button 2. Another mouse: left / right / middle.
-            let id: String?
-            if taito {
-                switch usage {
-                case 29, 30: id = "ms:left"
-                case 23: id = "ms:coin"
-                case 24: id = "ms:start"
-                case 26: id = "ms:right"
-                default: id = nil
-                }
-            } else {
-                id = usage == 1 ? "ms:left" : usage == 2 ? "ms:right" : usage == 3 ? "ms:middle" : nil
-            }
+            let id = usage == 1 ? "ms:left" : usage == 2 ? "ms:right" : usage == 3 ? "ms:middle" : nil
             guard let id, let h = input?.handle else { return }
-            // Two buttons on one id (the purple pair): held while either is.
-            lock.lock()
-            buttonsDown[usage] = v != 0
-            let down = buttonsDown.contains { $0.value && idFor(taito: taito, usage: $0.key) == id }
-            pressed[id] = down
-            lock.unlock()
-            rn_input_set_pressed(h, id, down ? 1 : 0)
+            lock.lock(); pressed[id] = v != 0; lock.unlock()
+            rn_input_set_pressed(h, id, v != 0 ? 1 : 0)
+        }
+    }
+
+    /// The paddle controller (main thread, IOHID's run loop): a button press waited for by Controls › Paddle &
+    /// Trackball › Buttons, or the game's input while one plays.
+    private func handlePaddle(page: Int, usage: Int, value: Int) {
+        if page == kHIDPage_Button, value != 0, let input, input.capturePaddleButton("pd:b\(usage)") { return }
+        guard paddleLive, let h = input?.handle else { return }
+        if page == kHIDPage_Button {
+            rnf_paddle_button(paddle, h, Int32(usage), value != 0 ? 1 : 0)
+        } else if page == kHIDPage_GenericDesktop, value != 0 {
+            let v = Int32(truncatingIfNeeded: value)
+            switch usage {
+            case kHIDUsage_GD_X: rnf_paddle_motion(paddle, 0, v, 0)
+            case kHIDUsage_GD_Y: rnf_paddle_motion(paddle, 0, 0, v)
+            case kHIDUsage_GD_Wheel: rnf_paddle_motion(paddle, -v, 0, 0)   // the paddle: right = negative
+            default: break
+            }
         }
     }
 

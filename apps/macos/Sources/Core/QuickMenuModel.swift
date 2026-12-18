@@ -13,6 +13,7 @@ enum QMPage: String, CaseIterable, Hashable {
     case share, stream
     case display, displayShape, crtDetail
     case controls, controller, assign, bindings, controlsDetail, turbo
+    case paddle, paddleButtons   // the TAITO Paddle & Trackball (shown while it is plugged in)
     case sound
     case play
     case system, about   // about = System › ReplayNES Version (the version and the updates)
@@ -56,6 +57,8 @@ enum QMPage: String, CaseIterable, Hashable {
         case .assign: return "controls.assign"
         case .bindings: return "controls.keyboard"
         case .controlsDetail: return "controls.detail"
+        case .paddle: return "controls.paddle"
+        case .paddleButtons: return "controls.paddle_buttons"
         case .sound: return "settings.sound"
         case .play: return "settings.play"
         case .turbo: return "controls.turbo_page"
@@ -74,7 +77,8 @@ enum QMPage: String, CaseIterable, Hashable {
         case .bookmarks: return .retry
         case .stream: return .share
         case .crtDetail, .displayShape: return .display
-        case .controller, .bindings, .controlsDetail, .turbo: return .controls
+        case .controller, .bindings, .controlsDetail, .turbo, .paddle: return .controls
+        case .paddleButtons: return .paddle
         case .assign: return .controller   // the action picker of a button on the diagram
         case .about: return .system
         case .reset: return .game
@@ -135,7 +139,7 @@ enum QMPage: String, CaseIterable, Hashable {
 
     /// Long lists (bookmarks, bindings, the action picker) are paged; L / R switch pages
     /// (the controller page: the pad).
-    var paged: Bool { self == .bookmarks || self == .bindings || self == .assign || self == .controller }
+    var paged: Bool { self == .bookmarks || self == .bindings || self == .assign || self == .controller || self == .paddleButtons }
 
     /// The page's items are one list that scrolls (no L / R sheets), the row after the last one shown
     /// half visible so the list reads as longer. iPhone's action picker (2026-11-19: on its sheets the user
@@ -154,7 +158,8 @@ enum QMPage: String, CaseIterable, Hashable {
         case .retry, .bookmarks: return "clock.arrow.circlepath"
         case .practice: return "target"
         case .share, .stream: return "square.and.arrow.up"
-        case .display, .displayShape, .crtDetail, .controls, .controller, .assign, .bindings, .controlsDetail, .turbo, .sound, .play, .system, .about:
+        case .display, .displayShape, .crtDetail, .controls, .controller, .assign, .bindings, .controlsDetail, .turbo, .sound, .play, .system, .about,
+             .paddle, .paddleButtons:
             return "gearshape"
         case .game, .reset: return "gamecontroller"
         }
@@ -176,6 +181,8 @@ enum QMPage: String, CaseIterable, Hashable {
         case .assign: return String(localized: "Button Action")
         case .bindings: return String(localized: "Keyboard")
         case .controlsDetail: return String(localized: "Controls Details")
+        case .paddle: return String(localized: "Paddle & Trackball")
+        case .paddleButtons: return String(localized: "Paddle Buttons")
         case .sound: return String(localized: "Sound")
         case .play: return String(localized: "Play")
         case .turbo: return String(localized: "Turbo")

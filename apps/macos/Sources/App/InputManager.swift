@@ -222,7 +222,11 @@ final class InputManager {
         var saved = [false, false]
         for k in 0..<2 {
             _ = rn_input_set_layout_json(profiles[k], json)
-            let text = try? String(contentsOf: kindURL(k), encoding: .utf8)
+            var text = try? String(contentsOf: kindURL(k), encoding: .utf8)
+            // Saved before a device came (the paddle, 2026-12-18): its defaults join (as the desktop's InputRouter).
+            if let t = text, let more = rnf_input_add_device_defaults(t, InputCatalog.keyboardScheme, Int32(k)) {
+                text = rnfString(more)
+            }
             saved[k] = text.map { rn_input_load_json(profiles[k], $0) == RN_OK } ?? false
             if !saved[k] {
                 _ = rn_input_load_json(profiles[k], rnfString(rnf_input_default_config_json_for_kind(InputCatalog.keyboardScheme, Int32(k))))
@@ -470,7 +474,28 @@ final class InputManager {
     // MARK: the mouse (Mac: MouseInput; docs/plans/2026-12-18-mac-mouse-paddle.md)
 
     #if os(macOS)
-    private lazy var mouse: MouseInput = { let m = MouseInput(); m.input = self; return m }()
+    private lazy var mouse: MouseInput = {
+        let m = MouseInput()
+        m.input = self
+        m.onPaddleChange = { [weak self] in self?.notifyConfigChanged() }   // Controls shows its page
+        return m
+    }()
+
+    /// The TAITO Paddle & Trackball is plugged in (Settings › Controls › Paddle & Trackball).
+    var paddleConnected: Bool { mouse.paddleConnected }
+    /// The core's paddle state, read on the emulation thread (made with `mouse` on the main thread).
+    private var paddle: OpaquePointer { mouse.paddle }
+
+    /// MouseInput (main thread): a paddle controller's button pressed while Controls waits for one. True when
+    /// it was taken.
+    func capturePaddleButton(_ id: String) -> Bool {
+        guard let capture = captureHandler else { return false }
+        captureHandler = nil
+        capture(id)
+        return true
+    }
+    #else
+    var paddleConnected: Bool { false }
     #endif
 
     /// The game's bindings use the mouse (an ms: id bound to a game action: another core's analog controls).
@@ -483,8 +508,8 @@ final class InputManager {
         #if os(macOS)
         navLock.lock(); let nav = navOn; navLock.unlock()
         let active = NSApplication.shared.isActive, game = mouseGame
-        NSLog("ReplayNES: mouse capture: active %d, menu %d, mouse game %d", active ? 1 : 0, nav ? 1 : 0, game ? 1 : 0)
         mouse.setCaptured(active && !nav && game)
+        mouse.setPaddleLive(active && !nav && layoutActive)
         #endif
     }
 
@@ -510,6 +535,7 @@ final class InputManager {
     /// moved Arkanoid's paddle, the paddle not at all, 2026-12-18).
     func beginMouseFrame() {
         #if os(macOS)
+        rnf_paddle_frame(paddle, handle)
         guard mouse.captured else { return }
         let (dx, dy) = mouse.takeMotion()
         rn_input_set_axis_value(handle, "ms:dx", Self.pastDeadzone(dx, dialDeadzone))
@@ -983,6 +1009,26 @@ final class InputManager {
         persist()
     }
 
+    /// A device setting kept with the bindings (the paddle's speeds: RNF_PADDLE_SPEED ...).
+    func setInputSetting(_ key: String, _ value: Double) {
+        _ = rn_input_set_setting(edit, key, value)
+        persist()
+    }
+
+    /// Settings › Controls › Paddle & Trackball › Buttons: `physical` (a "pd:" button) does `action` alone; a
+    /// paddle button does one thing (it leaves the other game actions it had).
+    func bindPaddleButton(_ physical: String, to action: String) {
+        var saved = ""
+        if let t = rn_input_save_json(edit) { saved = String(cString: t); rn_string_free(t) }
+        if let c = InputCatalog.parse(saved) {
+            for b in c.bindings where b.input == physical && b.action != action && !b.action.hasPrefix("hk.") {
+                _ = rn_input_unbind(edit, b.input, b.action)
+            }
+        }
+        _ = rn_input_bind(edit, physical, action)
+        persist()
+    }
+
     // MARK: latency bookkeeping
 
     /// `at`: the event's own timestamp (seconds on the host clock: NSEvent.timestamp, GameController
@@ -1045,6 +1091,7 @@ final class InputManager {
             guard let self else { return ev }
             return self.handleKey(ev)
         }
+        _ = mouse   // made on the main thread: it watches for the paddle controller from the start
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             rn_input_release_prefix(self.handle, "kb:")

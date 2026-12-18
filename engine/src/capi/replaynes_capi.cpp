@@ -563,6 +563,13 @@ rn_status rn_input_set_socd(rn_input* in, rn_socd policy) {
   in->p.setSocd(rn::Socd(int(policy)));
   return RN_OK;
 }
+rn_status rn_input_set_setting(rn_input* in, const char* key, double value) {
+  return guard([&] { return in && key ? ret(in->p.setSetting(key, value)) : invalid("null input"); });
+}
+double rn_input_get_setting(const rn_input* in, const char* key, double fallback) {
+  if (!in || !key) return fallback;
+  try { return in->p.setting(key, fallback); } catch (...) { return fallback; }
+}
 rn_status rn_input_set_analog_threshold(rn_input* in, float t) {
   return guard([&] { return in ? ret(in->p.setAnalogThreshold(t)) : invalid("null input"); });
 }

@@ -193,10 +193,13 @@ enum InputCatalog {
         var turboDuty: Int
         var socd: String
         var analogThreshold: Double
+        /// The TAITO Paddle & Trackball's speed factors (rnf_paddle; 1 = the default).
+        var paddleSpeed: Double = 1, ballSpeed: Double = 1
 
         static func == (a: Config, b: Config) -> Bool {
             a.bindings.map { $0.input + "→" + $0.action } == b.bindings.map { $0.input + "→" + $0.action }
                 && a.turboPeriod == b.turboPeriod && a.turboDuty == b.turboDuty && a.socd == b.socd && a.analogThreshold == b.analogThreshold
+                && a.paddleSpeed == b.paddleSpeed && a.ballSpeed == b.ballSpeed
         }
 
         func inputs(for action: String) -> [String] { bindings.filter { $0.action == action }.map(\.input) }
@@ -213,7 +216,9 @@ enum InputCatalog {
         }
         return Config(bindings: bindings, turboPeriod: Int(rnf_input_config_turbo_period(c)),
                       turboDuty: Int(rnf_input_config_turbo_duty(c)), socd: String(cString: rnf_input_config_socd(c)),
-                      analogThreshold: rnf_input_config_analog_threshold(c))
+                      analogThreshold: rnf_input_config_analog_threshold(c),
+                      paddleSpeed: rnf_input_config_setting(c, RNF_PADDLE_SPEED, 1),
+                      ballSpeed: rnf_input_config_setting(c, RNF_PADDLE_BALL_SPEED, 1))
     }
 
     // MARK: display names

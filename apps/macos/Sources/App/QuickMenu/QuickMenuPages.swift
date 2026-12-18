@@ -83,6 +83,8 @@ enum QuickMenuPages {
         case .assign: return assign(m, menu)
         case .bindings: return bindings(m, menu)
         case .controlsDetail: return QMContent(items: controlsDetail(m))
+        case .paddle: return QMContent(items: PaddlePages.settings(m.input, config: m.inputConfig, menu: menu))
+        case .paddleButtons: return PaddlePages.buttons(m.input, config: m.inputConfig, menu: menu, capturing: m.capturingAction) { m.capturingAction = $0 }
         case .sound: return QMContent(items: sound(m))
         case .play: return QMContent(items: play(m))
         case .turbo: return QMContent(items: turbo(m))
@@ -308,7 +310,7 @@ enum QuickMenuPages {
             link("turbo", "bolt", String(localized: "Turbo"), String(localized: "How fast turbo buttons repeat"), .turbo),
             link("controlsDetail", "slider.horizontal.3", String(localized: "Input Details"),
                  String(localized: "Opposite directions, stick threshold"), .controlsDetail),
-        ]
+        ] + PaddlePages.link(m.input)
     }
 
     /// Settings › Controls › Confirm Button: which face button confirms in menus (east by default,

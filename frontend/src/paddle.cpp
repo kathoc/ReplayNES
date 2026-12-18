@@ -1,0 +1,130 @@
+// The TAITO USB Paddle & Trackball Controller (frontend.h, rnf_paddle_*;
+// docs/plans/2026-12-18-paddle-trackball-all-platforms.md). Measured on a Mac (IOHID, 2026-12-18): the report
+// descriptor gives 9 buttons with usages 0x16-0x1E, 7 bits padding, then X, Y and the wheel, signed 8-bit and
+// relative; the paddle is the wheel (right = negative), about 15 counts a frame turned by hand, the trackball
+// about 1.7.
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <mutex>
+#include <string>
+
+#include "replaynes/frontend.h"
+
+namespace rnf {
+namespace {
+std::atomic<float> paddleDeadzone{0};
+}
+void setPaddleDeadzone(float dz) { paddleDeadzone = dz; }
+}  // namespace rnf
+
+namespace {
+// Raw counts per dial unit and frame at speed 1: tried on the Mac with Arkanoid (the paddle at 40 and the trackball
+// at 8 were "about two steps" slow; these are twice as fast).
+constexpr float kPaddleCounts = 20, kBallCounts = 4;
+constexpr int kFirstUsage = 0x16, kButtons = 9;
+
+float pastDeadzone(float v, float dz) {  // the desktop's InputRouter, the Mac's InputManager
+  if (v == 0) return 0;
+  const float a = std::min(1.f, std::fabs(v));
+  return std::copysign(dz + (1 - dz) * a, v);
+}
+
+std::string buttonId(int usage) { return "pd:b" + std::to_string(usage); }
+}  // namespace
+
+struct rnf_paddle {
+  std::mutex m;
+  int paddle = 0, ballX = 0, ballY = 0;  // counts since the last frame
+  unsigned buttons = 0;                  // bit i: usage kFirstUsage + i
+};
+
+extern "C" {
+
+int rnf_paddle_is_device(int vendor_id, int product_id) {
+  return vendor_id == RNF_PADDLE_VENDOR && product_id == RNF_PADDLE_PRODUCT;
+}
+
+int rnf_paddle_is_device_name(const char* name) {
+  return name && std::strstr(name, "TAITO USB Paddle") != nullptr;
+}
+
+rnf_paddle* rnf_paddle_new(void) { return new rnf_paddle(); }
+void rnf_paddle_free(rnf_paddle* p) { delete p; }
+
+void rnf_paddle_motion(rnf_paddle* p, int paddle, int ball_x, int ball_y) {
+  if (!p) return;
+  std::lock_guard<std::mutex> g(p->m);
+  p->paddle += paddle;
+  p->ballX += ball_x;
+  p->ballY += ball_y;
+}
+
+void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down) {
+  if (!p || usage < kFirstUsage || usage >= kFirstUsage + kButtons) return;
+  const unsigned bit = 1u << (usage - kFirstUsage);
+  {
+    std::lock_guard<std::mutex> g(p->m);
+    if (((p->buttons & bit) != 0) == (down != 0)) return;
+    p->buttons = down ? p->buttons | bit : p->buttons & ~bit;
+  }
+  if (in) rn_input_set_pressed(in, buttonId(usage).c_str(), down ? 1 : 0);
+}
+
+int rnf_paddle_report(rnf_paddle* p, rn_input* in, const uint8_t* r, size_t size) {
+  if (!p || !r) return 0;
+  if (size == 6 && r[0] == 0) { ++r; --size; }  // a report id 0 in front (some HID APIs)
+  if (size != 5) return 0;
+  const unsigned now = unsigned(r[0]) | (unsigned(r[1] & 1) << 8);
+  unsigned before;
+  {
+    std::lock_guard<std::mutex> g(p->m);
+    before = p->buttons;
+  }
+  for (int i = 0; i < kButtons; ++i)
+    if (((now ^ before) >> i) & 1) rnf_paddle_button(p, in, kFirstUsage + i, int((now >> i) & 1));
+  rnf_paddle_motion(p, -int(int8_t(r[4])), int(int8_t(r[2])), int(int8_t(r[3])));
+  return 1;
+}
+
+void rnf_paddle_frame(rnf_paddle* p, rn_input* in) {
+  if (!p || !in) return;
+  int paddle, bx, by;
+  {
+    std::lock_guard<std::mutex> g(p->m);
+    paddle = p->paddle; bx = p->ballX; by = p->ballY;
+    p->paddle = p->ballX = p->ballY = 0;
+  }
+  const float speed = float(rn_input_get_setting(in, RNF_PADDLE_SPEED, 1));
+  const float ball = float(rn_input_get_setting(in, RNF_PADDLE_BALL_SPEED, 1));
+  const float dz = rnf::paddleDeadzone;
+  rn_input_set_axis_value(in, "pd:paddle", pastDeadzone(float(paddle) * speed / kPaddleCounts, dz));
+  rn_input_set_axis_value(in, "pd:ball.x", pastDeadzone(float(bx) * ball / kBallCounts, dz));
+  rn_input_set_axis_value(in, "pd:ball.y", pastDeadzone(float(by) * ball / kBallCounts, dz));
+}
+
+void rnf_paddle_release(rnf_paddle* p, rn_input* in) {
+  if (!p) return;
+  {
+    std::lock_guard<std::mutex> g(p->m);
+    p->paddle = p->ballX = p->ballY = 0;
+    p->buttons = 0;
+  }
+  if (!in) return;
+  rn_input_release_prefix(in, "pd:");
+  for (const char* id : {"pd:paddle", "pd:ball.x", "pd:ball.y"}) rn_input_set_axis_value(in, id, 0);
+}
+
+double rnf_paddle_speed_from_slider(float position) {
+  const int step = int(std::lround(std::clamp(position, 0.f, 1.f) * 8));  // 0..8, 4 = 1
+  return std::pow(2.0, (step - 4) / 2.0);
+}
+
+float rnf_paddle_speed_slider(double speed) {
+  if (!(speed > 0)) return 0.5f;
+  const double step = std::clamp(std::round(std::log2(speed) * 2) + 4, 0.0, 8.0);
+  return float(step / 8);
+}
+
+}  // extern "C"

@@ -54,7 +54,7 @@ constexpr uint32_t F_EXPORT = RNF_MENU_FEATURE_EXPORT, F_STREAM = RNF_MENU_FEATU
                    F_UI_SCALE = RNF_MENU_FEATURE_UI_SCALE, F_CORE = RNF_MENU_FEATURE_CORE,
                    F_LAYOUT_TURBO = RNF_MENU_FEATURE_LAYOUT_TURBO, F_BACKGROUND = RNF_MENU_FEATURE_BACKGROUND,
                    F_MOUSE = RNF_MENU_FEATURE_MOUSE, F_IMPORT = RNF_MENU_FEATURE_IMPORT,
-                   F_SHARE_LOG = RNF_MENU_FEATURE_SHARE_LOG;
+                   F_SHARE_LOG = RNF_MENU_FEATURE_SHARE_LOG, F_PADDLE = RNF_MENU_FEATURE_PADDLE;
 // The Share page needs one of these.
 constexpr uint32_t F_SHARE_ANY = F_EXPORT | F_STREAM;
 
@@ -83,6 +83,8 @@ const PageDef kPages[] = {
     {"controls.turbo_buttons", RNF_L("Buttons"), "device-gamepad", RNF_MENU_PAGE_LIST, "", F_LAYOUT_TURBO},
     {"controls.turbo_page", RNF_L("Turbo"), "bolt", RNF_MENU_PAGE_SETTINGS, "", 0},
     {"controls.detail", RNF_L("Input Details"), "adjustments", RNF_MENU_PAGE_SETTINGS, "", 0},
+    {"controls.paddle", RNF_L("Paddle & Trackball"), "target", RNF_MENU_PAGE_SETTINGS, "", F_PADDLE},
+    {"controls.paddle_buttons", RNF_L("Paddle Buttons"), "device-gamepad", RNF_MENU_PAGE_LIST, "", F_PADDLE},
     {"system.about", RNF_L("Updates"), "info-circle", RNF_MENU_PAGE_SETTINGS, "", 0},
     {"about.folders", RNF_L("Folders and License"), "folder", RNF_MENU_PAGE_SETTINGS, "", 0},
     {"game", RNF_L("Game"), "device-gamepad-2", RNF_MENU_PAGE_TILES, "", 0},
@@ -188,6 +190,15 @@ const std::vector<ItemDef>& items() {
        "controls.turbo_page", 0, {}},
       {"settings.controls", "controls.detail", RNF_L("Input Details"),
        RNF_L("Opposite directions, stick, button positions, reset"), "adjustments", PAGE, "controls.detail", 0, {}},
+      // Controls > Paddle & Trackball: the TAITO controller's speeds and buttons (rnf_paddle).
+      {"settings.controls", "controls.paddle", RNF_L("Paddle & Trackball"),
+       RNF_L("Speeds and buttons of the TAITO Paddle & Trackball"), "target", PAGE, "controls.paddle", F_PADDLE, {}},
+      {"controls.paddle", "paddle.speed", RNF_L("Paddle Speed"), RNF_L("How far a turn of the paddle moves"),
+       "arrows-horizontal", SLIDER, "", F_PADDLE, {}},
+      {"controls.paddle", "paddle.ball_speed", RNF_L("Trackball Speed"), RNF_L("How far a roll of the trackball moves"),
+       "target", SLIDER, "", F_PADDLE, {}},
+      {"controls.paddle", "paddle.buttons", RNF_L("Buttons"), RNF_L("What each of its buttons does"), "device-gamepad",
+       PAGE, "controls.paddle_buttons", F_PADDLE, {}},
       {"controls.touch", "touch.opacity", RNF_L("Opacity"), RNF_L("How visible the on-screen controls are"), "eye", SLIDER, "",
        F_TOUCH, {}},
       {"controls.touch", "touch.dpad", RNF_L("D-pad"), RNF_L("Size, follow and directions of the on-screen D-pad"), "plus", PAGE,

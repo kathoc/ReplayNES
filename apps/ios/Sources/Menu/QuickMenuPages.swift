@@ -91,6 +91,9 @@ enum QuickMenuPages {
         // The frontend's Play and Turbo pages (macOS has them): iPhone's settings tabs leave them out and their
         // rows stay on iPhone's own pages (QMPage.settingsTabs), so nothing opens these here.
         case .play, .turbo: return QMContent(items: [])
+        // The paddle controller: GCMouse on iPhone / iPad (docs/plans/2026-12-18-paddle-trackball-all-platforms.md).
+        case .paddle: return QMContent(items: PaddlePages.settings(m.input, config: m.inputConfig, menu: menu))
+        case .paddleButtons: return PaddlePages.buttons(m.input, config: m.inputConfig, menu: menu, capturing: m.capturingAction) { m.capturingAction = $0 }
         }
     }
 

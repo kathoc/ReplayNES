@@ -366,8 +366,18 @@ TEST_CASE("P arcade defaults: MAME's keys play every game, the mouse a game with
   CHECK_FALSE(p.count("ms:x=p1.axis.x"));
   CHECK(p.count("ms:left=p1.b1"));
 
+  // The TAITO Paddle & Trackball (pd:): the paddle and the trackball turn the dial, purple fires, pink the coin,
+  // light blue the start (the user's choice, 2026-12-18).
+  for (const char* want : {"pd:paddle=p1.axis.x", "pd:ball.x=p1.axis.x", "pd:b29=p1.b1", "pd:b30=p1.b1", "pd:b23=p1.coin",
+                           "pd:b24=p1.start"}) {
+    if (!p.count(want)) std::printf("    missing: %s\n", want);
+    CHECK(p.count(want));
+  }
+  CHECK_FALSE(p.count("pd:ball.y=p1.axis.y"));  // no second axis in this layout
+
   router.setLayout(kPedalLayout);
   p = pairs(router.input());
+  CHECK_FALSE(p.count("pd:paddle=p1.axis.x"));  // a stick, not a dial
   CHECK(p.count("ms:wheel.up=p1.b8"));
   CHECK(p.count("ms:wheel.down=p1.b7"));
 

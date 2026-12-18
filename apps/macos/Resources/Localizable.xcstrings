@@ -9269,22 +9269,192 @@
         }
       }
     },
-    "Mouse Coin Button": {
+    "Paddle & Trackball": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マウスコインボタン"
+            "value": "パドル＆トラックボール"
           }
         }
       }
     },
-    "Mouse Start Button": {
+    "Paddle Buttons": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マウススタートボタン"
+            "value": "パドルのボタン"
+          }
+        }
+      }
+    },
+    "Speeds and buttons of the TAITO Paddle & Trackball": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトーのパドル＆トラックボールの速さとボタン"
+          }
+        }
+      }
+    },
+    "Paddle Speed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドルの速さ"
+          }
+        }
+      }
+    },
+    "How far a turn of the paddle moves": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドルを回したときに動く量"
+          }
+        }
+      }
+    },
+    "Trackball Speed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックボールの速さ"
+          }
+        }
+      }
+    },
+    "How far a roll of the trackball moves": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックボールを転がしたときに動く量"
+          }
+        }
+      }
+    },
+    "What each of its buttons does": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各ボタンの働き"
+          }
+        }
+      }
+    },
+    "Not assigned · Enter, then press a button on the controller": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未割り当て · 決定を押してから、コントローラーのボタンを押す"
+          }
+        }
+      }
+    },
+    "Press a button on the controller…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コントローラーのボタンを押してください…"
+          }
+        }
+      }
+    },
+    "Paddle": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル"
+          }
+        }
+      }
+    },
+    "Trackball Left / Right": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックボール 左右"
+          }
+        }
+      }
+    },
+    "Trackball Up / Down": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トラックボール 上下"
+          }
+        }
+      }
+    },
+    "Paddle Left Purple Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル 左の紫ボタン"
+          }
+        }
+      }
+    },
+    "Paddle Pink Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル ピンクボタン"
+          }
+        }
+      }
+    },
+    "Paddle White Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル 白ボタン"
+          }
+        }
+      }
+    },
+    "Paddle Light Blue Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル 水色ボタン"
+          }
+        }
+      }
+    },
+    "Paddle Right Purple Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル 右の紫ボタン"
+          }
+        }
+      }
+    },
+    "Paddle Button %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パドル ボタン%@"
           }
         }
       }

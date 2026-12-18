@@ -452,6 +452,9 @@ rn_status rn_input_set_button_turbo(rn_input* in, const char* button, uint32_t p
 void rn_input_set_axis_value(rn_input* in, const char* source_id, float value);
 rn_status rn_input_set_socd(rn_input* in, rn_socd policy);
 rn_status rn_input_set_analog_threshold(rn_input* in, float threshold); /* 0..1, default 0.5 */
+/* A frontend's device setting saved with the bindings (rn_input_save_json "settings"), e.g. a paddle's speed. */
+rn_status rn_input_set_setting(rn_input* in, const char* key, double value); /* finite */
+double rn_input_get_setting(const rn_input* in, const char* key, double fallback);
 void rn_input_set_pressed(rn_input* in, const char* physical_id, int pressed);
 void rn_input_set_axis(rn_input* in, const char* stick_id, float x, float y); /* y>0 = up */
 /* Controller disconnected: release every pressed id starting with prefix (e.g. "gc0:"). The
