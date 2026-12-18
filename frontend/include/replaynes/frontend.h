@@ -432,6 +432,8 @@ int rnf_paddle_report(rnf_paddle* p, rn_input* in, const uint8_t* report, size_t
 /* Motion read some other way (an OS mouse of the device): paddle counts with right positive, the trackball's
  * X (right +) and Y (down +). */
 void rnf_paddle_motion(rnf_paddle* p, int paddle, int ball_x, int ball_y);
+/* The buttons held now (bit i: HID usage 0x16 + i), as the last report / rnf_paddle_button left them. */
+unsigned rnf_paddle_buttons(rnf_paddle* p);
 /* A button read some other way, by HID usage (0x16-0x1E). */
 void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down);
 /* Emulation thread, before a frame's input is sampled: the motion since the last call, at the input's speeds,

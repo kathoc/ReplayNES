@@ -85,9 +85,26 @@ std::string UI::focusedItemId() const {
   return it.id;
 }
 
+// Controls > Paddle & Trackball > Buttons: the game's actions (not the hotkeys), in the catalog's order.
+static bool paddleAction(size_t row, rnf_action_info* out) {
+  size_t n = 0;
+  for (size_t i = 0; i < rnf_input_action_count(); ++i) {
+    rnf_action_info a{};
+    if (!rnf_input_action_get(i, &a) || a.group == RNF_GROUP_HOTKEY) continue;
+    if (n++ == row) { *out = a; return true; }
+  }
+  return false;
+}
+
 size_t UI::listCount(const std::string& page) const {
   if (page == "bookmarks") return hasSession() ? d_.emu->structure().bookmarks.size() + 1 : 1;  // + "Add Bookmark"
   if (page == "controls.keyboard") return rnf_input_action_count();
+  if (page == "controls.paddle_buttons") {
+    size_t n = 0;
+    rnf_action_info a{};
+    while (paddleAction(n, &a)) ++n;
+    return n;
+  }
   if (page == "controls.turbo_buttons") return rnf_input_button_count();
   if (page == "controls.assign") return rnf_input_assign_choices(0, nullptr, 0);
   if (page == "library.projects") {
@@ -98,7 +115,8 @@ size_t UI::listCount(const std::string& page) const {
 }
 
 void UI::syncMenuCounts() {
-  for (const char* p : {"bookmarks", "controls.keyboard", "controls.assign", "controls.turbo_buttons", "library.projects"}) {
+  for (const char* p : {"bookmarks", "controls.keyboard", "controls.paddle_buttons", "controls.assign", "controls.turbo_buttons",
+                        "library.projects"}) {
     int i = rnf_menu_page_find(menu_, p);
     if (i >= 0) rnf_menu_set_count(menu_, size_t(i), listCount(p));
   }
@@ -297,7 +315,8 @@ void UI::buildMenu(double now) {
     bool sheets = rnf_menu_sheet_count(menu_) > 1;
     // A list's line on top: its sheets (L / R) and / or what the column is.
     std::string id = pi.id;
-    header = sheets || id == "controls.keyboard" || id == "controls.assign" || id == "library.projects";
+    header = sheets || id == "controls.keyboard" || id == "controls.paddle_buttons" || id == "controls.assign" ||
+             id == "library.projects";
     if (sheets) reserve = RNF_MENU_MAX_ITEMS;
   }
   const bool profileHeader = d_.input->usesDeviceKinds() && std::strcmp(pi.id, "settings.controls") == 0;
@@ -481,7 +500,7 @@ void UI::buildPageHeader(const PageGeometry& g, size_t page) {
   std::string left;
   float leftX = g.header.x + S(6);
   std::string id = pi.id;
-  if (id == "controls.keyboard") left = TR("Action");
+  if (id == "controls.keyboard" || id == "controls.paddle_buttons") left = TR("Action");
   else if (id == "controls.assign" && !assignElement_.empty()) {
     int slot = 0;
     rnf_input_controller_slot(assignElement_.c_str(), &slot);
@@ -773,6 +792,21 @@ void UI::buildListPage(const PageGeometry& g, size_t page, double now) {
         }
         if (f) description_ = TR("A: set a key · X: clear");
       }
+    } else if (id == "controls.paddle_buttons") {
+      rnf_action_info a{};
+      if (paddleAction(row, &a)) {
+        ic = "device-gamepad";
+        label = playerLabel(a.group, str(rnf_input_action_label(a.id)));
+        if (capturingAction_ == a.id) {
+          value = TR("Press a button on the controller…");
+        } else {
+          for (const rnf_binding& b : d_.input->bindings())
+            if (std::strcmp(b.action, a.id) == 0 && std::strncmp(b.input, "pd:", 3) == 0)
+              value += (value.empty() ? "" : " \u00B7 ") + str(rnf_input_display_name(RNF_KEYBOARD_SDL, b.input, nullptr));
+          if (value.empty()) value = "\u2014";
+        }
+        if (f) description_ = TR("A: press a button of the controller · X: clear");
+      }
     } else if (id == "controls.turbo_buttons") {
       rnf_menu_item_info item{};
       if (rnf_menu_item_get(menu_, page, row, &item)) {
@@ -853,6 +887,9 @@ void UI::buildListPage(const PageGeometry& g, size_t page, double now) {
     prompt({"ui.confirm"}, TR("Assign"));
   } else if (id == "controls.keyboard") {
     prompt({"ui.confirm"}, TR("Set Key"));
+    prompt({"face.west"}, TR("Clear"));
+  } else if (id == "controls.paddle_buttons") {
+    prompt({"ui.confirm"}, TR("Assign"));
     prompt({"face.west"}, TR("Clear"));
   } else if (id == "library.projects") {
     prompt({"ui.confirm"}, TR("Play"));
@@ -984,6 +1021,16 @@ void UI::activateRow(const std::string& page, size_t row) {
           d_.input->bind(id, action);
         },
         true);
+  } else if (page == "controls.paddle_buttons") {
+    rnf_action_info a{};
+    if (!paddleAction(row, &a)) return;
+    capturingAction_ = a.id;
+    std::string action = a.id;
+    d_.input->beginCapture([this, action](const std::string& id) {
+      capturingAction_.clear();
+      menuInputFrame_ = ImGui::GetFrameCount() + 1;  // the press that ended the wait is not a menu press too
+      if (id.compare(0, 3, "pd:") == 0) d_.input->bindPaddleButton(id, action);
+    });
   } else if (page == "library.projects") {
     const LibraryROM* rom = projectsRom();
     if (!rom) return;
@@ -1043,6 +1090,13 @@ void UI::rowAction(const std::string& page, size_t row, char key) {
     uint64_t id = b.id;
     if (key == 'y') askRename(TR("Bookmark Name"), b.name, [emu, id](const std::string& n) { emu->renameBookmark(id, n); });
     else emu->removeBookmark(id);
+  } else if (page == "controls.paddle_buttons" && key == 'x') {
+    rnf_action_info a{};
+    if (!paddleAction(row, &a)) return;
+    std::vector<std::string> ids;
+    for (const rnf_binding& b : d_.input->bindings())
+      if (std::strcmp(b.action, a.id) == 0 && std::strncmp(b.input, "pd:", 3) == 0) ids.push_back(b.input);
+    for (const std::string& k : ids) d_.input->unbind(k, a.id);
   } else if (page == "controls.keyboard" && key == 'x') {
     rnf_action_info a{};
     if (!rnf_input_action_get(row, &a)) return;

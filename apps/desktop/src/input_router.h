@@ -23,6 +23,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <thread>
 #include <set>
 #include <string>
 #include <vector>
@@ -154,8 +155,21 @@ class InputRouter {
   /// app passes it no controller events until it is back).
   void releaseControllers();
   bool mouseCaptured() const { return mouseCaptured_; }
-  /// Before each sample of a frame's game input: that frame's motion and wheel presses.
+  /// Before each sample of a frame's game input: that frame's motion and wheel presses (and the paddle's).
   void beginMouseFrame();
+
+  /// The TAITO Paddle & Trackball (rnf_paddle, "pd:" ids; docs/plans/2026-12-18-paddle-trackball-all-platforms.md):
+  /// its raw report read on a thread of its own through SDL's hidapi (Linux hidraw, Android USB host, macOS),
+  /// or the OS mouse of its name where the HID cannot be read (Windows keeps a mouse's HID to itself: the paddle
+  /// and the trackball, not its buttons). Never the "ms:" mouse. startPaddle after SDL_Init (the app).
+  void startPaddle();
+  bool paddleConnected() const { return paddleConnected_.load(); }
+  double paddleSpeed() const { return paddleSpeed_; }
+  double ballSpeed() const { return ballSpeed_; }
+  void setPaddleSpeed(bool ball, double speed);
+  /// Controls > Paddle & Trackball > Buttons: the device button does `action` alone (a button does one thing).
+  void bindPaddleButton(const std::string& physical, const std::string& action);
+  std::function<void()> onPaddleChanged;  // plugged in / out (the main thread)
 
   uint64_t pressSequence() const { return pressSeq_.load(); }
   /// Time of the latest physical change that reached the game (latency measurement).
@@ -316,6 +330,16 @@ class InputRouter {
   std::set<SDL_JoystickID> orderNamed_;     // controllers given a player in this Player Order
   std::set<std::pair<SDL_JoystickID, int>> orderHeld_;  // buttons pressed in it: their releases are its too
   bool ui_ = false;
+  // The paddle controller (startPaddle).
+  void paddleThread();
+  void paddleEvent(int usage, bool down, double t);
+  bool paddleMouse(SDL_MouseID which);
+  rnf_paddle* paddle_ = rnf_paddle_new();
+  std::thread paddleThread_;
+  std::atomic<bool> paddleRun_{false}, paddleConnected_{false}, paddleViaHid_{false};
+  uint32_t paddleEvent_ = 0;                  // SDL user event: code = HID usage (0: plugged), data1 = down
+  std::map<SDL_MouseID, bool> paddleMice_;    // the OS mice that are the controller (by name)
+  double paddleSpeed_ = 1, ballSpeed_ = 1;
   int lastSlot_ = -1;
   bool pausedStepMode_ = false;
   std::map<std::string, int> stepDirs_;  // controller id -> -1 / +1

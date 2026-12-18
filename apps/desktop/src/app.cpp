@@ -526,6 +526,8 @@ int App::run(const AppOptions& opt) {
   emu_->onPausedChanged = [this](bool p) { input_->setPausedStepMode(p); };
   emu_->pressSequence = [this] { return input_->pressSequence(); };
   emu_->beforeSample = [this] { input_->beginMouseFrame(); };
+  input_->onPaddleChanged = [this] { ui_->inputLayoutChanged(); };  // Controls shows / hides its page
+  input_->startPaddle();
   input_->onMenuButton = [this] { ui_->toggleMenu(); };
   if (platform_.touchControls) {  // docs/design/TOUCH_ANDROID.md
     input_->setTouchEnabled(true);

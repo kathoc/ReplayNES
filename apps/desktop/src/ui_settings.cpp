@@ -157,6 +157,10 @@ std::string UI::itemValue(const std::string& id) const {
     std::snprintf(b, sizeof b, "%.2f", in.analogThreshold());
     return b;
   }
+  if (id == "paddle.speed" || id == "paddle.ball_speed") {  // a factor: nine steps of sqrt 2 around 1
+    std::snprintf(b, sizeof b, "\xC3\x97%.2g", id == "paddle.speed" ? in.paddleSpeed() : in.ballSpeed());
+    return b;
+  }
   if (id == "sound.volume") return std::to_string(int(std::lround(s.volume * 100))) + "%";
   if (id == "system.ui_scale") {
     std::snprintf(b, sizeof b, "%.2f\xC3\x97", double(s.uiScale));
@@ -222,6 +226,8 @@ float UI::itemFraction(const std::string& id) const {
   if (id == "touch.follow_x") return float(std::clamp(s.touchFollowX, 0.0, 2.0) / 2);
   if (id == "controls.turbo_duty") return in.turboPeriod() > 2 ? float(in.turboDuty() - 1) / float(in.turboPeriod() - 2) : 0.0f;
   if (id == "controls.stick") return float((in.analogThreshold() - 0.2) / 0.7);
+  if (id == "paddle.speed") return rnf_paddle_speed_slider(in.paddleSpeed());
+  if (id == "paddle.ball_speed") return rnf_paddle_speed_slider(in.ballSpeed());
   if (id == "sound.volume") return s.volume;
   if (id == "system.ui_scale") return (s.uiScale - 0.75f) / 0.75f;
   return -1;
@@ -357,6 +363,11 @@ void UI::adjustItem(const std::string& id, int dir) {
       return;
     } else if (id == "controls.stick") {
       in.setAnalogThreshold(std::clamp(std::round((in.analogThreshold() + 0.05 * dir) * 20) / 20, 0.2, 0.9));
+      return;
+    } else if (id == "paddle.speed" || id == "paddle.ball_speed") {
+      const bool ball = id == "paddle.ball_speed";
+      const float at = rnf_paddle_speed_slider(ball ? in.ballSpeed() : in.paddleSpeed());
+      in.setPaddleSpeed(ball, rnf_paddle_speed_from_slider(at + float(dir) / 8));
       return;
     } else if (id == "sound.volume") {
       s.volume = std::clamp(std::round((s.volume + 0.05f * float(dir)) * 20.0f) / 20.0f, 0.0f, 1.0f);

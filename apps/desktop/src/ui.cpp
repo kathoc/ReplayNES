@@ -122,9 +122,13 @@ UI::UI(Deps d) : d_(d) {
 }
 
 void UI::inputLayoutChanged() {
-  menuFeatures_ &= ~uint32_t(RNF_MENU_FEATURE_LAYOUT_TURBO | RNF_MENU_FEATURE_MOUSE);
-  if (std::strcmp(rnf_input_layout_name(), "nes") != 0) menuFeatures_ |= RNF_MENU_FEATURE_LAYOUT_TURBO | RNF_MENU_FEATURE_MOUSE;
-  std::string catalog = rnf_input_layout_name();
+  menuFeatures_ &= ~uint32_t(RNF_MENU_FEATURE_LAYOUT_TURBO | RNF_MENU_FEATURE_MOUSE | RNF_MENU_FEATURE_PADDLE);
+  const bool arcade = std::strcmp(rnf_input_layout_name(), "nes") != 0;
+  if (arcade) menuFeatures_ |= RNF_MENU_FEATURE_LAYOUT_TURBO | RNF_MENU_FEATURE_MOUSE;
+  // Controls > Paddle & Trackball while the TAITO controller is plugged in (InputRouter::onPaddleChanged).
+  const bool paddle = arcade && d_.input && d_.input->paddleConnected();
+  if (paddle) menuFeatures_ |= RNF_MENU_FEATURE_PADDLE;
+  std::string catalog = std::string(rnf_input_layout_name()) + (paddle ? "+paddle" : "");
   for (size_t i = 0; i < rnf_input_action_count(); ++i) {
     rnf_action_info action{};
     rnf_input_action_get(i, &action);

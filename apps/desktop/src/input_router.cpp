@@ -44,6 +44,9 @@ InputRouter::InputRouter(std::string bindingsFile, Settings* settings)
 }
 
 InputRouter::~InputRouter() {
+  paddleRun_ = false;
+  if (paddleThread_.joinable()) paddleThread_.join();
+  rnf_paddle_free(paddle_);
   closeAll();
   rnf_chord_free(chord_);
   rnf_chord_free(undoChord_);
@@ -341,6 +344,8 @@ void InputRouter::refreshBindings(bool configureRuntime) {
     turboDuty_ = rnf_input_config_turbo_duty(c);
     socd_ = rnf_input_config_socd(c);
     analogThreshold_ = rnf_input_config_analog_threshold(c);
+    paddleSpeed_ = rnf_input_config_setting(c, RNF_PADDLE_SPEED, 1);
+    ballSpeed_ = rnf_input_config_setting(c, RNF_PADDLE_BALL_SPEED, 1);
     rnf_input_config_free(c);
   }
   rn_string_free(json);
@@ -489,6 +494,19 @@ void InputRouter::setAnalogThreshold(double t) {
   persist();
 }
 
+void InputRouter::setPaddleSpeed(bool ball, double speed) {
+  rn_input_set_setting(editingInput(), ball ? RNF_PADDLE_BALL_SPEED : RNF_PADDLE_SPEED, std::clamp(speed, 0.25, 4.0));
+  persist();
+}
+
+void InputRouter::bindPaddleButton(const std::string& physical, const std::string& action) {
+  std::vector<std::string> others;
+  for (const rnf_binding& b : bindings())
+    if (physical == b.input && action != b.action && std::strncmp(b.action, "hk.", 3) != 0) others.push_back(b.action);
+  for (const std::string& a : others) unbind(physical, a);
+  bind(physical, action);
+}
+
 void InputRouter::beginCapture(std::function<void(const std::string&)> fn, bool keysOnly) {
   resetUndoChord();  // L3 / R3 held into the capture are not a chord any more
   capture_ = std::move(fn);
@@ -527,6 +545,7 @@ void InputRouter::setUIMode(bool ui) {
   ui_ = ui;
   if (ui) {
     rn_input_release_all(in_);  // nothing held for the game while the menu is up
+    rnf_paddle_release(paddle_, in_);  // nor turned: no paddle motion waits for the game
     routedSteps_.clear();
     confirmTap_.clear();
     forwardedMembers_.clear();
@@ -1438,6 +1457,16 @@ void InputRouter::padAxis(int slot, int axis, float v, double t) {
 }
 
 void InputRouter::handleEvent(const SDL_Event& e, double evTime, bool keyboardForUI) {
+  if (paddleEvent_ != 0 && e.type == paddleEvent_) {
+    paddleEvent(e.user.code, e.user.data1 != nullptr, evTime);
+    return;
+  }
+  if (e.type == SDL_EVENT_MOUSE_REMOVED) {  // the controller's OS mouse gone (where it is read as one)
+    auto it = paddleMice_.find(e.mdevice.which);
+    if (it != paddleMice_.end() && it->second && !paddleViaHid_ && paddleConnected_.exchange(false)) paddleEvent(0, false, evTime);
+    paddleMice_.erase(e.mdevice.which);
+    return;
+  }
   switch (e.type) {
     // Controllers coming and going, Steam moving them: not from these events - syncPads reads what is
     // connected now, every frame.
@@ -1557,6 +1586,7 @@ void InputRouter::setMouseCaptured(bool on) {
 }
 
 void InputRouter::beginMouseFrame() {
+  if (!ui_) rnf_paddle_frame(paddle_, in_);
   if (!mouseGame()) return;
   rn_input_set_axis_value(in_, "ms:dx", pastDeadzone(mouseDx_ / kDialPixels, dialDeadzone_));
   rn_input_set_axis_value(in_, "ms:dy", pastDeadzone(mouseDy_ / kDialPixels, dialDeadzone_));
@@ -1567,6 +1597,21 @@ void InputRouter::beginMouseFrame() {
 }
 
 void InputRouter::mouseEvent(const SDL_Event& e, double t) {
+  // The paddle controller's own OS mouse: never the "ms:" mouse. Its motion is the paddle's where its HID is not
+  // read (Windows), and dropped where it is (the same motion again).
+  const SDL_MouseID which = e.type == SDL_EVENT_MOUSE_MOTION ? e.motion.which
+                            : e.type == SDL_EVENT_MOUSE_WHEEL ? e.wheel.which : e.button.which;
+  if (which != 0 && which != SDL_TOUCH_MOUSEID && paddleMouse(which)) {
+    if (!paddleConnected_.exchange(true) && onPaddleChanged) onPaddleChanged();
+    if (paddleViaHid_ || ui_) return;
+    if (e.type == SDL_EVENT_MOUSE_MOTION) {
+      rnf_paddle_motion(paddle_, 0, int(std::lround(e.motion.xrel)), int(std::lround(e.motion.yrel)));
+    } else if (e.type == SDL_EVENT_MOUSE_WHEEL) {
+      const int notches = e.wheel.integer_y * (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1);
+      rnf_paddle_motion(paddle_, -notches, 0, 0);  // the paddle: right = the wheel down
+    }
+    return;
+  }
   const bool game = mouseCaptured_ && !ui_;
   switch (e.type) {
     case SDL_EVENT_MOUSE_MOTION:
@@ -1602,6 +1647,113 @@ void InputRouter::mouseEvent(const SDL_Event& e, double t) {
       break;
     }
     default: break;
+  }
+}
+
+bool InputRouter::paddleMouse(SDL_MouseID which) {
+  auto it = paddleMice_.find(which);
+  if (it != paddleMice_.end()) return it->second;
+  const bool is = rnf_paddle_is_device_name(SDL_GetMouseNameForID(which)) != 0;
+  paddleMice_[which] = is;
+  return is;
+}
+
+void InputRouter::startPaddle() {
+  if (paddleRun_) return;
+  // SDL's hidapi lists game controllers only by default; the controller is a HID mouse (measured on a Mac,
+  // 2026-12-18: "not found" until this). SDL's own controller drivers still take only their devices.
+  SDL_SetHint(SDL_HINT_HIDAPI_ENUMERATE_ONLY_CONTROLLERS, "0");
+  paddleEvent_ = SDL_RegisterEvents(1);
+  if (paddleEvent_ == 0) return;
+  paddleRun_ = true;
+  paddleThread_ = std::thread([this] { paddleThread(); });
+}
+
+// The reader: finds the controller by its ids, reads its reports (100 ms at most per wait, so it stops soon),
+// gives the motion to rnf_paddle and the button changes and plugging to the main thread as SDL events. Not open
+// yet: tried again every 2 s (Android: the user's USB permission comes later, the open "waits for permission"
+// until then). A device that opens but cannot be read (Windows: a mouse's HID) is left alone until the devices
+// change; its OS mouse plays the paddle and the trackball then (mouseEvent).
+void InputRouter::paddleThread() {
+  if (SDL_hid_init() != 0) {
+    std::fprintf(stderr, "paddle: no HID access (%s)\n", SDL_GetError());
+    return;
+  }
+  auto push = [this](int code, bool down) {
+    SDL_Event ev{};
+    ev.type = paddleEvent_;
+    ev.user.code = code;
+    ev.user.data1 = reinterpret_cast<void*>(intptr_t(down ? 1 : 0));
+    SDL_PushEvent(&ev);
+  };
+  SDL_hid_device* dev = nullptr;
+  bool gotReport = false;
+  Uint32 unreadableAt = ~0u;  // the change count when a device opened but did not read
+  std::string lastNote;
+  auto note = [&](const std::string& s) {
+    if (s != lastNote) std::fprintf(stderr, "paddle: %s\n", s.c_str());
+    lastNote = s;
+  };
+  unsigned char buf[64];
+  while (paddleRun_) {
+    if (!dev) {
+      const Uint32 count = SDL_hid_device_change_count();
+      if (count != unreadableAt) {
+        if (SDL_hid_device_info* list = SDL_hid_enumerate(RNF_PADDLE_VENDOR, RNF_PADDLE_PRODUCT)) {
+          for (SDL_hid_device_info* d = list; d && !dev; d = d->next) dev = SDL_hid_open_path(d->path);
+          if (!dev) note(std::string("found, not open yet (") + SDL_GetError() + ")");
+          SDL_hid_free_enumeration(list);
+        } else {
+          note("none");
+        }
+      }
+      if (!dev) {
+        for (int i = 0; i < 20 && paddleRun_; ++i) SDL_Delay(100);
+        continue;
+      }
+      note("open");
+      gotReport = false;
+      paddleViaHid_ = true;
+      paddleConnected_ = true;
+      push(0, true);
+    }
+    const int n = SDL_hid_read_timeout(dev, buf, sizeof buf, 100);
+    if (n < 0) {  // unplugged, or not readable after all
+      note(std::string("closed (") + SDL_GetError() + ")");
+      SDL_hid_close(dev);
+      dev = nullptr;
+      if (!gotReport) unreadableAt = SDL_hid_device_change_count();
+      paddleViaHid_ = false;
+      paddleConnected_ = false;
+      push(0, false);
+      continue;
+    }
+    if (n == 0) continue;
+    gotReport = true;
+    const unsigned before = rnf_paddle_buttons(paddle_);
+    if (!rnf_paddle_report(paddle_, nullptr, buf, size_t(n))) continue;
+    const unsigned now = rnf_paddle_buttons(paddle_), changed = before ^ now;
+    for (int i = 0; i < 9; ++i)
+      if ((changed >> i) & 1) push(0x16 + i, (now >> i) & 1);
+  }
+  if (dev) SDL_hid_close(dev);
+  SDL_hid_exit();
+}
+
+// Main thread: a button of the controller (usage), or its plugging (usage 0).
+void InputRouter::paddleEvent(int usage, bool down, double t) {
+  if (usage == 0) {
+    if (!down) rnf_paddle_release(paddle_, in_);
+    if (onPaddleChanged) onPaddleChanged();
+    return;
+  }
+  const std::string id = "pd:b" + std::to_string(usage);
+  if (down && captureFrom(id, false)) return;
+  if (!down) {  // a release always reaches the engine
+    pressed_.erase(id);
+    rn_input_set_pressed(in_, id.c_str(), 0);
+  } else if (!ui_) {
+    setPressed(id, true, t, true);
   }
 }
 

@@ -61,6 +61,12 @@ void rnf_paddle_motion(rnf_paddle* p, int paddle, int ball_x, int ball_y) {
   p->ballY += ball_y;
 }
 
+unsigned rnf_paddle_buttons(rnf_paddle* p) {
+  if (!p) return 0;
+  std::lock_guard<std::mutex> g(p->m);
+  return p->buttons;
+}
+
 void rnf_paddle_button(rnf_paddle* p, rn_input* in, int usage, int down) {
   if (!p || usage < kFirstUsage || usage >= kFirstUsage + kButtons) return;
   const unsigned bit = 1u << (usage - kFirstUsage);

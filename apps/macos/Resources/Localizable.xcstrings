@@ -9458,6 +9458,16 @@
           }
         }
       }
+    },
+    "A: press a button of the controller · X: clear": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A: コントローラーのボタンを押す · X: 消去"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
