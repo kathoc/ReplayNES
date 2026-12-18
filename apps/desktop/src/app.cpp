@@ -401,13 +401,14 @@ void App::handleEvent(const SDL_Event& reported, double now) {
   input_->handleEvent(e, evTime, ui_->wantsKeyboard());
 }
 
-// The trackball in the menus: the pointer moves as a mouse's would (about a pixel a count at a desktop's
-// scale, the display's density on a tablet), drawn by ImGui (no OS pointer comes with it on Android).
+// The trackball in the menus: the pointer moves as a mouse's would (4.5 pixels a count at a desktop's scale, times
+// the display's density on a tablet: 1.5 was far too slow on the Legion Tab, 2026-12-18), drawn by ImGui (no OS
+// pointer comes with it on Android).
 void App::paddlePointer(int dx, int dy) {
   ImGuiIO& io = ImGui::GetIO();
   float scale = window_ ? SDL_GetWindowDisplayScale(window_) : 1;
   if (!(scale > 0)) scale = 1;
-  const float k = 1.5f * scale;
+  const float k = 4.5f * scale;
   ImVec2 at = ImGui::IsMousePosValid(&io.MousePos) && paddlePointer_ ? io.MousePos : ImVec2(io.DisplaySize.x / 2, io.DisplaySize.y / 2);
   at.x = std::clamp(at.x + float(dx) * k, 0.f, io.DisplaySize.x - 1);
   at.y = std::clamp(at.y + float(dy) * k, 0.f, io.DisplaySize.y - 1);

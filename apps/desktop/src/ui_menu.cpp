@@ -214,7 +214,7 @@ void UI::handleMenuInput(double now) {
   if (pressed(ImGuiKey_GamepadDpadRight, true) || pressed(ImGuiKey_RightArrow, true)) dx = 1;
   if (pressed(ImGuiKey_GamepadDpadUp, true) || pressed(ImGuiKey_UpArrow, true)) dy = -1;
   if (pressed(ImGuiKey_GamepadDpadDown, true) || pressed(ImGuiKey_DownArrow, true)) dy = 1;
-  if (!dx && !dy && paddleSteps_) dy = paddleSteps_ > 0 ? 1 : -1;  // the paddle: a row a frame at most
+  const int paddle = dx || dy || !paddleSteps_ ? 0 : paddleSteps_ > 0 ? 1 : -1;  // an item a frame at most
   paddleSteps_ = 0;
   bool confirm = pressed(confirmKey(), false) || pressed(ImGuiKey_Enter, false) || pressed(ImGuiKey_KeypadEnter, false);
   bool back = pressed(cancelKey(), false) || pressed(ImGuiKey_Backspace, false);
@@ -244,6 +244,14 @@ void UI::handleMenuInput(double now) {
     else if (keyX) rowAction(pi.id, 0, 'x');
     else if (keyY) rowAction(pi.id, 0, 'y');
     return;
+  }
+  // The paddle: the next / previous item in order - across the Quick Menu's row of tiles and a grid of cards
+  // (up / down did nothing on the one, skipped along the other), down the rows of the others.
+  if (paddle && (pi.kind == RNF_MENU_PAGE_TILES || pi.kind == RNF_MENU_PAGE_CARDS)) {
+    const size_t at = rnf_menu_focus(menu_);
+    if (paddle > 0 || at > 0) rnf_menu_set_focus(menu_, at + size_t(paddle > 0 ? 1 : -1));
+  } else if (paddle) {
+    dy = paddle;
   }
   if (dx || dy) {
     int dir = 0;
