@@ -21,7 +21,7 @@ on the Mac ("取り急ぎMacで確認したい"). ReplayNES's Arkanoid (Vaus pad
 - A dial / trackball is a speed past the layout's dead zone (FBNeo ignores below 6400 / 32767), as the desktop's
   pastDeadzone: without it a hand's slow turn did nothing (the first try: the trackball barely moved Arkanoid's
   paddle, the paddle not at all).
-- Raw counts per dial unit and frame: trackball 8, paddle 40 (UserDefaults mouseTrackballCounts /
+- Raw counts per dial unit and frame: trackball 4, paddle 20 (8 / 40 at first: the user asked for about two steps faster; UserDefaults mouseTrackballCounts /
   mousePaddleCounts to tune). The TAITO paddle (the wheel) turns the dial with the trackball's X.
 - TAITO buttons (the user's choice): purple 29 / 30 = ms:left (button 1, either), pink 23 = ms:coin, light blue
   24 = ms:start, white 26 = ms:right. ms:coin / ms:start are new physical ids in the frontend core, bound by

@@ -59,6 +59,21 @@ BUILT="$DERIVED/Build/Products/Release/ReplayArcade.app"
 [ -d "$BUILT" ] || { echo "error: missing $BUILT" >&2; exit 1; }
 rm -rf "$OUT/ReplayArcade.app"
 ditto "$BUILT" "$OUT/ReplayArcade.app"
+# A stable signature for a development build (2026-12-18): macOS keeps Input Monitoring (the mouse, MouseInput)
+# against the app's code requirement, and an ad-hoc signature changes at every build, so a rebuilt app lost the
+# permission ("Failed to match existing code requirement") and read no mouse. The Apple Development identity
+# keeps the requirement the same build after build. MAC_SIGN_IDENTITY overrides; none found: ad-hoc as before.
+IDENTITY="${MAC_SIGN_IDENTITY:-}"
+BKC="$HOME/Library/Keychains/replaynes-build.keychain-db"
+BPASS="$HOME/.config/replaynes/build-keychain.pass"
+if [ -f "$BKC" ] && [ -f "$BPASS" ]; then security unlock-keychain -p "$(cat "$BPASS")" "$BKC"; fi
+if [ -z "$IDENTITY" ]; then
+  IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)"
+fi
+if [ -n "$IDENTITY" ]; then
+  echo "==> signing with $IDENTITY"
+  codesign --force --deep --options runtime --sign "$IDENTITY" "$OUT/ReplayArcade.app"
+fi
 codesign --verify --deep --strict "$OUT/ReplayArcade.app"
 echo "==> $OUT/ReplayArcade.app ($VERSION, build $BUILD)"
 if [ "$RUN" = 1 ]; then open "$OUT/ReplayArcade.app"; fi

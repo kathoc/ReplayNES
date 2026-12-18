@@ -482,7 +482,9 @@ final class InputManager {
     func updateMouseCapture() {
         #if os(macOS)
         navLock.lock(); let nav = navOn; navLock.unlock()
-        mouse.setCaptured(NSApplication.shared.isActive && !nav && mouseGame)
+        let active = NSApplication.shared.isActive, game = mouseGame
+        NSLog("ReplayNES: mouse capture: active %d, menu %d, mouse game %d", active ? 1 : 0, nav ? 1 : 0, game ? 1 : 0)
+        mouse.setCaptured(active && !nav && game)
         #endif
     }
 

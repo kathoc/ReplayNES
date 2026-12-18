@@ -16,11 +16,12 @@ final class MouseInput {
     /// The TAITO paddle & trackball: its paddle is the wheel.
     static let taitoVendor = 0x0ae4, taitoProduct = 0x0701
     /// Raw counts per dial unit and frame (the desktop's kDialPixels counts accelerated pointer pixels, 40;
-    /// a raw count is far coarser): the trackball about 1.7 counts a frame turned by hand, the paddle about 15
+    /// a raw count is far coarser): the trackball about 1.7 counts a frame turned by hand, the paddle about 15;
+    /// 8 / 40 at first, twice as fast after the user tried Arkanoid ("2段階くらい感度を上げて")
     /// (measured 2026-12-18). The dial is a speed past the core's dead zone (InputManager.beginMouseFrame).
     /// Tunable while trying them: defaults write <bundle id> mouseTrackballCounts / mousePaddleCounts.
-    static var trackballCounts: Float { tuned("mouseTrackballCounts", 8) }
-    static var paddleCounts: Float { tuned("mousePaddleCounts", 40) }
+    static var trackballCounts: Float { tuned("mouseTrackballCounts", 4) }
+    static var paddleCounts: Float { tuned("mousePaddleCounts", 20) }
     static let stickCounts: Float = 400, leverNotch: Float = 0.1
     private static func tuned(_ key: String, _ value: Float) -> Float {
         let v = UserDefaults.standard.double(forKey: key)
@@ -56,6 +57,10 @@ final class MouseInput {
     /// Opens the mice (asks for Input Monitoring the first time). Started when a game that uses the mouse plays.
     func openIfNeeded() {
         guard !opened else { return }
+        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted else {
+            NSLog("ReplayNES: mouse input: no Input Monitoring permission")
+            return
+        }
         let r = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         opened = r == kIOReturnSuccess
         NSLog("ReplayNES: mouse input %@ (IOHIDManagerOpen %d)", opened ? "open" : "not open", r)
@@ -63,9 +68,22 @@ final class MouseInput {
 
     /// Main thread: the game takes the mouse, or gives it back (a menu, the library, Esc, the app inactive).
     func setCaptured(_ on: Bool) {
+        var on = on
+        if on {
+            openIfNeeded()
+            // Without Input Monitoring nothing arrives: the pointer stays the user's (2026-12-18: a rebuilt app's
+            // new signature no longer matched the permission, IOHID gave nothing and the held pointer left the
+            // user with no mouse at all). Ask once; the game gets the mouse once it is allowed.
+            if !opened {
+                if IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted {
+                    _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+                }
+                on = false
+            }
+        }
         guard on != captured else { return }
         captured = on
-        if on { openIfNeeded(); NSCursor.hide(); CGAssociateMouseAndMouseCursorPosition(0) }
+        if on { NSCursor.hide(); CGAssociateMouseAndMouseCursorPosition(0) }
         else { CGAssociateMouseAndMouseCursorPosition(1); NSCursor.unhide() }
         lock.lock()
         dx = 0; dy = 0
