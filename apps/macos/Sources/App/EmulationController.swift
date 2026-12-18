@@ -381,6 +381,7 @@ final class EmulationController {
 
     private func sampleGame(_ clock: UInt64) -> GameInput {
         var g = GameInput(nes: nesLayout)
+        input.beginMouseFrame()
         if nesLayout { rn_input_sample_game(input.handle, clock, &g.p1, &g.p2) } else { rn_input_sample_record(input.handle, clock, &g.record) }
         return g
     }

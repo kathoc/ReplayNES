@@ -213,9 +213,11 @@ final class InputManager {
             _ = rn_input_set_layout_json(handle, nil)
             loadConfig()
             notifyConfigChanged()
+            DispatchQueue.main.async { [weak self] in self?.updateMouseCapture() }   // the NES pads: the mouse back
             return
         }
         layoutActive = true
+        readDeadzones(json)
         _ = rn_input_set_layout_json(handle, json)
         var saved = [false, false]
         for k in 0..<2 {
@@ -240,6 +242,7 @@ final class InputManager {
         rebuildRuntime()
         refreshBindingState()
         notifyConfigChanged()
+        DispatchQueue.main.async { [weak self] in self?.updateMouseCapture() }   // a game with a dial takes the mouse
     }
 
     // MARK: per-controller kind and button layout (docs/plans/2026-11-21-apple-controller-kind-family.md)
@@ -464,6 +467,65 @@ final class InputManager {
         return menuIDs.contains(id)
     }
 
+    // MARK: the mouse (Mac: MouseInput; docs/plans/2026-12-18-mac-mouse-paddle.md)
+
+    #if os(macOS)
+    private lazy var mouse: MouseInput = { let m = MouseInput(); m.input = self; return m }()
+    #endif
+
+    /// The game's bindings use the mouse (an ms: id bound to a game action: another core's analog controls).
+    private var mouseGame: Bool {
+        layoutActive && runtimeConfig.bindings.contains { $0.input.hasPrefix("ms:") && !$0.action.hasPrefix("hk.") }
+    }
+
+    /// Main thread: the mouse belongs to the game while it plays one that uses it, not behind a menu.
+    func updateMouseCapture() {
+        #if os(macOS)
+        navLock.lock(); let nav = navOn; navLock.unlock()
+        mouse.setCaptured(NSApplication.shared.isActive && !nav && mouseGame)
+        #endif
+    }
+
+    /// The layout's dead zones (its axes' "deadzone": a dial's, FBNeo's 6400 / 32767; a stick's) that the mouse
+    /// starts past, as the desktop's InputRouter (dialDeadzone_, stickDeadzone_). Set by useLayout.
+    private var dialDeadzone: Float = 0, stickDeadzone: Float = 0
+
+    /// A value past a dead zone: any motion at all moves the game (the desktop's pastDeadzone).
+    private static func pastDeadzone(_ v: Float, _ dz: Float) -> Float {
+        if v == 0 { return 0 }
+        return (dz + (1 - dz) * min(1, abs(v))) * (v < 0 ? -1 : 1)
+    }
+
+    /// MouseInput: the stick (position) and the lever (the wheel) of a mouse game.
+    func setMouseAxes(x: Float, y: Float, lever: Float) {
+        rn_input_set_axis_value(handle, "ms:x", Self.pastDeadzone(x, stickDeadzone))
+        rn_input_set_axis_value(handle, "ms:y", Self.pastDeadzone(y, stickDeadzone))
+        rn_input_set_axis_value(handle, "ms:wheel", Self.pastDeadzone(lever, stickDeadzone))
+    }
+
+    /// Emulation thread, before a frame's input is sampled: a dial / trackball's motion since the last frame.
+    /// Without the dead zone FBNeo ignored a hand's slow turn (below a fifth of the scale: the trackball barely
+    /// moved Arkanoid's paddle, the paddle not at all, 2026-12-18).
+    func beginMouseFrame() {
+        #if os(macOS)
+        guard mouse.captured else { return }
+        let (dx, dy) = mouse.takeMotion()
+        rn_input_set_axis_value(handle, "ms:dx", Self.pastDeadzone(dx, dialDeadzone))
+        rn_input_set_axis_value(handle, "ms:dy", Self.pastDeadzone(dy, dialDeadzone))
+        #endif
+    }
+
+    private func readDeadzones(_ json: String?) {
+        dialDeadzone = 0; stickDeadzone = 0
+        guard let json, let data = json.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let axes = root["axes"] as? [[String: Any]] else { return }
+        for a in axes {
+            let dz = Float((a["deadzone"] as? Double) ?? 0)
+            if (a["relative"] as? Bool) ?? false { dialDeadzone = max(dialDeadzone, dz) } else { stickDeadzone = max(stickDeadzone, dz) }
+        }
+    }
+
     // MARK: navigation mode
 
     /// Main thread: the Quick Menu or the library appeared / went away. Entering releases what
@@ -474,6 +536,7 @@ final class InputManager {
         navOn = on
         navLock.unlock()
         guard changed else { return }
+        updateMouseCapture()
         if on {
             rn_input_release_prefix(handle, "gc")
             rn_input_release_prefix(handle, "kb:")
@@ -983,6 +1046,10 @@ final class InputManager {
         NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             rn_input_release_prefix(self.handle, "kb:")
+            self.updateMouseCapture()   // another app has the pointer
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.updateMouseCapture()
         }
     }
 

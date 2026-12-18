@@ -294,6 +294,11 @@ Pairs defaults(rnf_keyboard_scheme scheme = RNF_KEYBOARD_MACOS, bool stick = fal
         const char* const kMouseFire[] = {"ms:left", "ms:right", "ms:middle"};
         for (size_t i = 0; i < list.size() && i < 3; ++i) out.emplace_back(kMouseFire[i], list[i].id);
       }
+      // A mouse-like arcade controller's own coin / start buttons (the TAITO paddle & trackball, 2026-12-18).
+      for (auto& b : activeLayout.buttons) {
+        if (b.id == "p1.coin") out.emplace_back("ms:coin", b.id);
+        else if (b.id == "p1.start") out.emplace_back("ms:start", b.id);
+      }
       for (auto& b : activeLayout.buttons) {
         if (mouseLever || b.id[1] != '1') continue;
         if (b.label == "Accelerate" || b.label == "Accelerator" || b.label == "Accel") out.emplace_back("ms:wheel.up", b.id);
@@ -520,6 +525,7 @@ std::string displayName(rnf_keyboard_scheme scheme, const std::string& id) {
         {"ms:y", RNF_L("Mouse Up / Down")},        {"ms:dx", RNF_L("Mouse Motion Left / Right")},
         {"ms:dy", RNF_L("Mouse Motion Up / Down")}, {"ms:wheel", RNF_L("Mouse Wheel")},
         {"ms:wheel.up", RNF_L("Mouse Wheel Up")},  {"ms:wheel.down", RNF_L("Mouse Wheel Down")},
+        {"ms:coin", RNF_L("Mouse Coin Button")},   {"ms:start", RNF_L("Mouse Start Button")},
     };
     for (auto& m : kMouse)
       if (id == m.id) return tr(m.text);

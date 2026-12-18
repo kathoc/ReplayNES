@@ -9268,6 +9268,26 @@
           }
         }
       }
+    },
+    "Mouse Coin Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マウスコインボタン"
+          }
+        }
+      }
+    },
+    "Mouse Start Button": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マウススタートボタン"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
