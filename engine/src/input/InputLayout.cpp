@@ -142,4 +142,14 @@ Status InputLayout::fromJson(const std::string& text, InputLayout& out) {
   return Status::Ok();
 }
 
+InputLayout InputLayout::withoutCountAxes() const {
+  // The core puts them after every other byte (kCountAxisSuffix): taking them off shortens the record by theirs.
+  InputLayout l = *this;
+  l.axes.clear();
+  for (const Axis& a : axes)
+    if (isCountAxis(a.id)) l.recordBytes -= 2;
+    else l.axes.push_back(a);
+  return l;
+}
+
 }  // namespace rn

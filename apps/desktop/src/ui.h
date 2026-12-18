@@ -171,6 +171,12 @@ class UI : public DialogHost {
   /// The paddle controller's steps this frame (InputRouter::paddleMenuSteps): the library moves its selection
   /// card by card through every page, the menus a row (+ = right / down).
   void paddleSteps(int n) { paddleSteps_ = n; }
+  /// After the frame: the steps neither the library nor the menu took (App gives them to ImGui as the D-pad).
+  int takePaddleSteps() {
+    const int n = paddleSteps_;
+    paddleSteps_ = 0;
+    return n;
+  }
   /// A key / mouse button (not touch) was used: a text field activated by them gets no on-screen
   /// keyboard in Auto outside Gaming Mode.
   void keyboardOrMouseUsed() { lastInputKeyboardOrMouse_ = true; }

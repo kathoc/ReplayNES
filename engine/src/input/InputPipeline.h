@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,7 @@ class InputPipeline {
 
   mutable std::mutex m_;
   InputLayout layout_ = InputLayout::nes();
+  std::set<std::string> countAxes_;  // layout_'s count axes (kCountAxisSuffix)
   std::multimap<std::string, std::string> bind_;     // physical -> action
   std::map<std::string, uint64_t> pressed_;          // physical -> press sequence number
   std::map<std::string, float> analog_;              // analog source -> value

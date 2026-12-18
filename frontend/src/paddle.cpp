@@ -23,6 +23,12 @@ namespace {
 // Raw counts per dial unit and frame at speed 1: tried on the Mac with Arkanoid (the paddle at 40 and the trackball
 // at 8 were "about two steps" slow; these are twice as fast).
 constexpr float kPaddleCounts = 20, kBallCounts = 4;
+// The paddle's counts in a dial port's units (its count axis): FBNeo's libretro input gives at most +-824 a frame
+// through the axis; Cameltry's driver turns 64 port units into a step of its dial (BurnTrackballFrame: port x 2,
+// / 0x80). Measured on the Legion Tab (2026-12-18): at 144 a half turn of the paddle (about 384 of its 768 counts
+// a turn) turned Cameltry's maze about 140 degrees, so 144 x 180 / 140 = 185 makes a turn a turn. The speed
+// setting fine-tunes it per game.
+constexpr double kPortPerCount = 185;
 constexpr int kFirstUsage = 0x16, kButtons = 9;
 
 float pastDeadzone(float v, float dz) {  // the desktop's InputRouter, the Mac's InputManager
@@ -43,6 +49,8 @@ struct rnf_paddle {
   int paddle = 0, ballX = 0, ballY = 0;  // counts since the last frame
   unsigned buttons = 0;                  // bit i: usage kFirstUsage + i
   float menu = 0;                        // rnf_paddle_menu_steps: the part of a step turned so far
+  int turned = 0, lost = 0;              // rnf_paddle_take_turn: the paddle's counts given to the game, cut off
+  double portRest = 0;                   // rnf_paddle_frame: the part of a port unit not given yet
 };
 
 extern "C" {
@@ -110,7 +118,26 @@ void rnf_paddle_frame(rnf_paddle* p, rn_input* in) {
   const float speed = float(rn_input_get_setting(in, RNF_PADDLE_SPEED, 1));
   const float ball = float(rn_input_get_setting(in, RNF_PADDLE_BALL_SPEED, 1));
   const float dz = rnf::paddleDeadzone;
+  if (paddle) {  // a frame takes a dial unit at most: what is past it never reaches the game
+    const float limit = kPaddleCounts / speed;
+    std::lock_guard<std::mutex> g(p->m);
+    p->turned += paddle;
+    if (std::fabs(float(paddle)) > limit) p->lost += int(std::lround(std::fabs(float(paddle)) - limit));
+  }
   rn_input_set_axis_value(in, "pd:paddle", pastDeadzone(float(paddle) * speed / kPaddleCounts, dz));
+  // The same turn as counts straight to the game (a layout with the dial's count axis takes these, not the speed
+  // above: InputPipeline), in the port's units, the fraction carried to the next frame.
+  {
+    double units;
+    {
+      std::lock_guard<std::mutex> g(p->m);
+      units = p->portRest + double(paddle) * kPortPerCount * speed;
+      const double whole = std::clamp(std::trunc(units), -32768.0, 32767.0);
+      p->portRest = units - whole;
+      units = whole;
+    }
+    rn_input_set_axis_value(in, "pd:paddle.count", float(units));
+  }
   rn_input_set_axis_value(in, "pd:ball.x", pastDeadzone(float(bx) * ball / kBallCounts, dz));
   rn_input_set_axis_value(in, "pd:ball.y", pastDeadzone(float(by) * ball / kBallCounts, dz));
 }
@@ -124,6 +151,17 @@ void rnf_paddle_take_ball(rnf_paddle* p, int* dx, int* dy) {
   }
   if (dx) *dx = x;
   if (dy) *dy = y;
+}
+
+void rnf_paddle_take_turn(rnf_paddle* p, int* counts, int* lost) {
+  int c = 0, l = 0;
+  if (p) {
+    std::lock_guard<std::mutex> g(p->m);
+    c = p->turned; l = p->lost;
+    p->turned = p->lost = 0;
+  }
+  if (counts) *counts = c;
+  if (lost) *lost = l;
 }
 
 int rnf_paddle_menu_steps(rnf_paddle* p) {
@@ -143,13 +181,14 @@ void rnf_paddle_release(rnf_paddle* p, rn_input* in) {
     std::lock_guard<std::mutex> g(p->m);
     p->paddle = p->ballX = p->ballY = 0;
     p->menu = 0;
+    p->portRest = 0;
     // p->buttons stays: it is what the controller holds now, the next report's edges are from it. Cleared, a
     // button still held came back as a new press 8 ms later - the white one that had opened the Quick Menu
     // (setUIMode releases) closed it again at once (the Legion Tab, 2026-12-18).
   }
   if (!in) return;
   rn_input_release_prefix(in, "pd:");
-  for (const char* id : {"pd:paddle", "pd:ball.x", "pd:ball.y"}) rn_input_set_axis_value(in, id, 0);
+  for (const char* id : {"pd:paddle", "pd:paddle.count", "pd:ball.x", "pd:ball.y"}) rn_input_set_axis_value(in, id, 0);
 }
 
 double rnf_paddle_speed_from_slider(float position) {

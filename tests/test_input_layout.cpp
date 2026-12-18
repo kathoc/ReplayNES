@@ -2,6 +2,7 @@
 // input pipeline (bindings, turbo on any button with its own timing, SOCD, axes), recording, replay
 // and projects (inputFormatVersion 2 with the layout in the manifest), and that the NES layout keeps
 // writing inputFormatVersion 1.
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -341,4 +342,44 @@ TEST_CASE("axis hints (relative, deadzone) reach the frontend but are not part o
   CHECK_EQ(back.axes[0].deadzone, 0.25f);
   CHECK_EQ(back.axes[1].deadzone, 0.25f);
   CHECK(back == l);
+}
+
+// A dial's count axis (docs/plans/2026-12-18-paddle-trackball-all-platforms.md, "Paddle counts straight to the game"):
+// a source giving counts feeds it, not its axis; others and an older layout without it are as before.
+TEST_CASE("input pipeline: a dial's count axis takes a paddle's counts") {
+  InputLayout counted = arcadeLayout();
+  counted.recordBytes = 12;
+  counted.axes.push_back({"p1.axis.x.count", "", 10});
+  REQUIRE(counted.validate().ok());
+  CHECK(isCountAxis("p1.axis.x.count"));
+  CHECK_FALSE(isCountAxis("p1.axis.x"));
+  CHECK_FALSE(isCountAxis(".count"));
+  // The layout without it is the one a project recorded before it has.
+  CHECK(counted.withoutCountAxes() == arcadeLayout());
+  CHECK(arcadeLayout().withoutCountAxes() == arcadeLayout());
+  auto axisAt = [](const InputRecord& r, size_t b) { return int16_t(r.byte(b) | r.byte(b + 1) << 8); };
+
+  InputPipeline p;
+  REQUIRE(p.setLayout(counted).ok());
+  REQUIRE(p.bind("pd:paddle", "p1.axis.x").ok());
+  REQUIRE(p.bind("gc0:lx", "p1.axis.x").ok());
+  InputRecord r;
+  p.setAxisValue("pd:paddle", 0.5f);       // its speed: left out, its counts go to the count axis
+  p.setAxisValue("pd:paddle.count", 300.f);
+  p.setAxisValue("gc0:lx", 0.25f);         // a stick on the same axis: as before
+  p.sampleRecord(0, r);
+  CHECK_EQ(axisAt(r, 4), int16_t(std::lround(0.25f * 32767.f)));
+  CHECK_EQ(axisAt(r, 10), int16_t(300));
+  p.setAxisValue("pd:paddle.count", -40000.f);  // held to int16
+  p.sampleRecord(1, r);
+  CHECK_EQ(axisAt(r, 10), int16_t(-32768));
+
+  // An older project's layout (no count axis): the paddle's speed goes to the axis, the counts nowhere.
+  InputPipeline old;
+  REQUIRE(old.setLayout(arcadeLayout()).ok());
+  REQUIRE(old.bind("pd:paddle", "p1.axis.x").ok());
+  old.setAxisValue("pd:paddle", 0.5f);
+  old.setAxisValue("pd:paddle.count", 300.f);
+  old.sampleRecord(0, r);
+  CHECK_EQ(axisAt(r, 4), int16_t(std::lround(0.5f * 32767.f)));
 }

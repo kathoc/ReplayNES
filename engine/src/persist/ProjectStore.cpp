@@ -992,6 +992,9 @@ Status ProjectStore::open(const std::string& dir, const std::string& romOverride
   if (contentIdentity && s->core_->contentId() != wantSha)
     return Error(Err::RomMismatch, "'" + romPath + "' is content '" + s->core_->contentId() + "', project expects '" +
                                        wantSha + "'");
+  // A project recorded before the core gave its dials count axes (a paddle's counts, kCountAxisSuffix) keeps its
+  // layout: its records have no count bytes, it plays and records as it did (Session::powerOnFresh keeps it too).
+  if (s->layout_ != storedLayout && s->layout_.withoutCountAxes() == storedLayout) s->layout_ = s->layout_.withoutCountAxes();
   if (s->layout_ != storedLayout)
     return Error(Err::CoreMismatch, "the project's input layout '" + storedLayout.name +
                                         "' differs from the core's '" + s->layout_.name + "'");

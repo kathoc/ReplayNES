@@ -930,6 +930,13 @@ int App::run(const AppOptions& opt) {
     }
     ImGui::NewFrame();
     ui_->build(rec.sample);
+    // The paddle's steps no menu or library took (a dialog: "unsaved changes", any other screen): the D-pad's
+    // left / right for ImGui's own navigation, a press a frame (the Legion Tab, 2026-12-18).
+    if (const int left = ui_->takePaddleSteps(); left && input_->uiMode()) {
+      const SDL_GamepadButton b = left > 0 ? SDL_GAMEPAD_BUTTON_DPAD_RIGHT : SDL_GAMEPAD_BUTTON_DPAD_LEFT;
+      padNav_.virtualButton(b, true);
+      padNav_.virtualButton(b, false);
+    }
     if (touch_) touch_->draw(ImGui::GetForegroundDrawList(), emu_->paused(), emu_->status().slow > 1);
     ImGui::Render();
     rec.ui = nowSeconds();

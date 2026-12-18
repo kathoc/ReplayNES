@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <set>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -98,6 +99,207 @@ std::vector<uint64_t> playWith(const std::string& zip, const std::string& layout
   rn_input_free(in);
   rn_session_close(s);
   return out;
+}
+
+// A dial's count axis (a paddle's counts straight to the driver's port, docs/plans/2026-12-18-paddle-trackball-
+// all-platforms.md): a game with one changes when counts come through it from `from` on, and not before; the
+// counts through it act the same however they are spread over the frames (no speed curve, no limit a frame).
+std::vector<uint64_t> playCounts(const std::string& zip, const std::string& layoutJson, int perFrame, int every,
+                                 uint64_t from, uint64_t frames) {
+  std::vector<uint64_t> out;
+  rn_session_options opt;
+  rn_session_options_init(&opt);
+  opt.core = RN_CORE_EXTERNAL;
+  rn_session* s = nullptr;
+  if (rn_session_new(zip.c_str(), nullptr, &opt, &s) != RN_OK) return out;
+  rn_input* in = rn_input_new();
+  rn_input_set_layout_json(in, layoutJson.c_str());
+  rn_input_bind(in, "t:coin", "p1.coin");
+  rn_input_bind(in, "t:start", "p1.start");
+  rn_input_bind(in, "t:paddle", "p1.axis.x");
+  for (uint64_t f = 0; f < frames; ++f) {
+    rn_input_set_pressed(in, "t:coin", (f >= 1500 && f < 1510) || (f >= 1560 && f < 1570));
+    rn_input_set_pressed(in, "t:start", (f >= 1700 && f < 1710) || (f >= 1760 && f < 1770));
+    const bool on = perFrame && f >= from && (f - from) % uint64_t(every) == 0;
+    rn_input_set_axis_value(in, "t:paddle.count", on ? float(perFrame) : 0.f);
+    rn_input_record rec;
+    rn_input_sample_record(in, f, &rec);
+    rn_step_info info{};
+    if (rn_step_record(s, &rec, &info) != RN_OK) break;
+    rn_video_frame_info v{};
+    rn_session_video_frame(s, &v);
+    out.push_back(pictureHash(v));
+  }
+  rn_input_free(in);
+  rn_session_close(s);
+  return out;
+}
+
+// A project recorded before the count axes (its manifest's layout has none): it opens, keeps that layout after a
+// power-on (a seek to frame 0, a reset), and a paddle turns the game through the axis as before (the Legion Tab,
+// 2026-12-18: Cameltry's older project did not turn at all).
+bool testOldProject(const std::string& zip, const std::string& work) {
+  const std::string dir = work + "/old-count-project";
+  std::filesystem::remove_all(dir);
+  rn_session_options opt;
+  rn_session_options_init(&opt);
+  opt.core = RN_CORE_EXTERNAL;
+  rn_session* s = nullptr;
+  if (rn_session_new(zip.c_str(), dir.c_str(), &opt, &s) != RN_OK) return false;
+  rn_session_save(s);  // no frames: its records would have the new layout's size
+  rn_session_close(s);
+  // The manifest as an older build wrote it: no count axes, a shorter record.
+  rn::Json man;
+  {
+    std::ifstream f(dir + "/manifest.json");
+    std::stringstream ss;
+    ss << f.rdbuf();
+    if (!rn::Json::parse(ss.str(), man, nullptr)) {
+      EXPECT(false, "the manifest parses");
+      return false;
+    }
+  }
+  rn::Json layout = man["inputLayout"], axes = rn::Json::array();
+  int counts = 0;
+  for (const rn::Json& a : layout["axes"].items())
+    if (a["id"].asString().find(".count") == std::string::npos) axes.push(a);
+    else ++counts;
+  EXPECT(counts > 0, "the new layout has count axes");
+  layout.set("axes", axes);
+  layout.set("recordBytes", int64_t(layout["recordBytes"].asInt(0) - 2 * counts));
+  man.set("inputLayout", layout);
+  { std::ofstream f(dir + "/manifest.json"); f << man.dump(2); }
+  const std::string old = layout.dump(0);
+
+  auto play = [&](bool turn) {
+    std::vector<uint64_t> out;
+    rn_session* o = nullptr;
+    if (rn_session_open(dir.c_str(), zip.c_str(), &opt, &o) != RN_OK) {
+      std::printf("    open: %s\n", rn_last_error());
+      return out;
+    }
+    rn_seek(o, 0);
+    char* lj = rn_session_input_layout_json(o);
+    const std::string got = lj ? lj : "";
+    rn_string_free(lj);
+    EXPECT(got.find(".count") == std::string::npos, "the older project keeps its layout after a power-on");
+    // With the core's hints (a dial, its dead zone) a stored layout has not: without them the paddle's slow turns
+    // were under FBNeo's dead zone (the Legion Tab, 2026-12-18).
+    EXPECT(got.find("\"relative\":true") != std::string::npos, "the older project's layout has the core's hints");
+    rn_input* in = rn_input_new();
+    rn_input_set_layout_json(in, got.c_str());
+    rn_input_bind(in, "t:coin", "p1.coin");
+    rn_input_bind(in, "t:start", "p1.start");
+    rn_input_bind(in, "t:paddle", "p1.axis.x");
+    rn_set_mode(o, RN_MODE_RECORD);  // as the app plays a project
+    for (uint64_t f = 0; f < 2700; ++f) {
+      rn_input_set_pressed(in, "t:coin", (f >= 1500 && f < 1510) || (f >= 1560 && f < 1570));
+      rn_input_set_pressed(in, "t:start", (f >= 1700 && f < 1710) || (f >= 1760 && f < 1770));
+      const bool on = turn && f >= 2400;
+      rn_input_set_axis_value(in, "t:paddle", on ? 0.6f : 0.f);       // the speed path (past the dead zone: the app's)
+      rn_input_set_axis_value(in, "t:paddle.count", on ? 1200.f : 0.f);  // and the counts, as rnf_paddle gives both
+      rn_input_record rec;
+      rn_input_sample_record(in, f, &rec);
+      if (rn_step_record(o, &rec, nullptr) != RN_OK) {
+        std::printf("    step %llu: %s\n", (unsigned long long)f, rn_last_error());
+        break;
+      }
+      rn_video_frame_info v{};
+      rn_session_video_frame(o, &v);
+      out.push_back(pictureHash(v));
+    }
+    rn_input_free(in);
+    rn_session_close(o);
+    return out;
+  };
+  std::vector<uint64_t> still = play(false), turned = play(true);
+  const bool acts = still.size() == 2700 && turned.size() == 2700 && !std::equal(turned.begin() + 2400, turned.end(), still.begin() + 2400);
+  EXPECT(still.size() == 2700 && turned.size() == 2700, "the older project opens and plays");
+  size_t firstDiff = 0;
+  while (firstDiff < std::min(still.size(), turned.size()) && still[firstDiff] == turned[firstDiff]) ++firstDiff;
+  std::printf("    older project: %s (frames %zu / %zu, first difference at %zu)\n", acts ? "the paddle acts" : "NO EFFECT",
+              still.size(), turned.size(), firstDiff);
+  (void)old;
+  return acts;
+}
+
+// $REPLAYARCADE_DIAL_DUMP=<dir>: pictures before and after a given number of a paddle's counts (768 a turn of the
+// TAITO paddle, at 144 port units a count: rnf_paddle's kPortPerCount), for measuring how far the game turns
+// (tools: the angle between the two pictures). <dir>/<game>-<counts>-{a,b}.ppm.
+void dumpDial(const std::string& zip, const std::string& layoutJson, const std::string& game, int counts, const std::string& dir) {
+  rn_session_options opt;
+  rn_session_options_init(&opt);
+  opt.core = RN_CORE_EXTERNAL;
+  rn_session* s = nullptr;
+  if (rn_session_new(zip.c_str(), nullptr, &opt, &s) != RN_OK) return;
+  rn_input* in = rn_input_new();
+  rn_input_set_layout_json(in, layoutJson.c_str());
+  rn_input_bind(in, "t:coin", "p1.coin");
+  rn_input_bind(in, "t:start", "p1.start");
+  rn_input_bind(in, "t:paddle", "p1.axis.x");
+  const uint64_t kAt = 2400, kSpread = 30, kSettle = 4;
+  auto save = [&](const char* tag) {
+    rn_video_frame_info v{};
+    rn_session_video_frame(s, &v);
+    FILE* f = std::fopen((dir + "/" + game + "-" + std::to_string(counts) + "-" + tag + ".ppm").c_str(), "wb");
+    if (!f) return;
+    std::fprintf(f, "P6\n%u %u\n255\n", v.width, v.height);
+    for (uint32_t y = 0; y < v.height; ++y)
+      for (uint32_t x = 0; x < v.width; ++x) {
+        const uint32_t p = v.pixels[size_t(y) * v.stride + x];
+        const unsigned char rgb[3] = {uint8_t(p >> 16), uint8_t(p >> 8), uint8_t(p)};
+        std::fwrite(rgb, 1, 3, f);
+      }
+    std::fclose(f);
+  };
+  for (uint64_t f = 0; f < kAt + kSpread + kSettle; ++f) {
+    rn_input_set_pressed(in, "t:coin", (f >= 1500 && f < 1510) || (f >= 1560 && f < 1570));
+    rn_input_set_pressed(in, "t:start", (f >= 1700 && f < 1710) || (f >= 1760 && f < 1770));
+    // counts spread evenly over kSpread frames, in whole port units
+    double units = 0;
+    if (f >= kAt && f < kAt + kSpread) {
+      const double per = double(counts) * 144.0 / double(kSpread);
+      units = std::floor(per * double(f - kAt + 1)) - std::floor(per * double(f - kAt));
+    }
+    rn_input_set_axis_value(in, "t:paddle.count", float(units));
+    rn_input_record rec;
+    rn_input_sample_record(in, f, &rec);
+    if (rn_step_record(s, &rec, nullptr) != RN_OK) break;
+    if (f + 1 == kAt) save("a");
+  }
+  save("b");
+  rn_input_free(in);
+  rn_session_close(s);
+}
+
+void testCountAxis(const std::string& romDir, const std::string& game) {
+  std::string zip = romDir + "/" + game + ".zip";
+  if (!std::filesystem::exists(zip)) return;
+  rn_session_options opt;
+  rn_session_options_init(&opt);
+  opt.core = RN_CORE_EXTERNAL;
+  rn_session* s = nullptr;
+  if (rn_session_new(zip.c_str(), nullptr, &opt, &s) != RN_OK) return;
+  char* lj = rn_session_input_layout_json(s);
+  std::string layoutJson = lj;
+  rn_string_free(lj);
+  rn_session_close(s);
+  if (layoutJson.find("\"p1.axis.x.count\"") == std::string::npos) return;  // no dial
+  if (const char* dir = std::getenv("REPLAYARCADE_DIAL_DUMP")) {
+    for (int c : {0, 192, 384, 768}) dumpDial(zip, layoutJson, game, c, dir);
+    return;
+  }
+  const uint64_t kFrom = 2400, kFrames = 2700;
+  std::vector<uint64_t> base = playCounts(zip, layoutJson, 0, 1, kFrom, kFrames);
+  std::vector<uint64_t> turned = playCounts(zip, layoutJson, 1200, 1, kFrom, kFrames);
+  const bool before = turned.size() == base.size() && std::equal(turned.begin(), turned.begin() + long(kFrom), base.begin());
+  const bool after = turned.size() == base.size() && !std::equal(turned.begin() + long(kFrom), turned.end(), base.begin() + long(kFrom));
+  EXPECT(before, game + ": the frames before the counts match");
+  // The old path (the axis's speed) as the yardstick: a game that does not take the dial in this scripted run (not
+  // started, a demo) cannot tell whether the counts reach it (Syvalion's trackball, 2026-12-18).
+  const bool speedActs = testOldProject(zip, std::filesystem::temp_directory_path().string() + "/replayarcade-test-fbneo");
+  if (speedActs) EXPECT(after, game + ": counts through the dial's count axis change the game");
+  std::printf("    count axis: %s\n", after ? "acts" : speedActs ? "NO EFFECT" : "not tested (the dial does nothing in this run)");
 }
 
 // Every player-1 button and direction must reach the game: the picture after pressing it differs
@@ -401,6 +603,7 @@ int main() {
   for (std::string g; games >> g;) {
     testGame(roms, g, work);
     if (!std::getenv("REPLAYARCADE_SKIP_INPUT_CHECKS")) testInputsAct(roms, g);
+    testCountAxis(roms, g);
   }
   std::printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
   return failures ? 1 : 0;

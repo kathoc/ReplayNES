@@ -16,6 +16,14 @@ namespace rn {
 
 constexpr size_t kInputRecordBytes = 32;  // capacity of InputRecord; a layout uses recordBytes of them
 constexpr size_t kInputEventsByte = 2;    // byte 2 is always the system events (kEvSoftReset, ...)
+// A count axis: "<axis>.count", a dial's companion holding a controller's counts (a paddle's) in the units the
+// core gives its port, not a -1..1 value (docs/plans/2026-12-18-paddle-trackball-all-platforms.md). A physical
+// source gives counts as "<source>.count" (InputPipeline). A core declares them after its other bytes.
+constexpr const char* kCountAxisSuffix = ".count";
+inline bool isCountAxis(const std::string& id) {
+  const size_t n = std::char_traits<char>::length(kCountAxisSuffix);
+  return id.size() > n && id.compare(id.size() - n, n, kCountAxisSuffix) == 0;
+}
 
 // Bytes 0, 1, 2 are p1, p2 and events (so {p1, p2, events} initialises an NES record); bytes
 // 3.. are `more` (zero unless the layout uses them).
@@ -73,6 +81,8 @@ struct InputLayout {
   /// hints: also the axes' frontend hints (rn_session_input_layout_json); a stored layout has none.
   std::string toJson(bool hints = false) const;
   static Status fromJson(const std::string& json, InputLayout& out);
+  /// The layout without its count axes, and the bytes they took off the end (a project recorded before them).
+  InputLayout withoutCountAxes() const;
   bool operator==(const InputLayout& o) const { return toJson() == o.toJson(); }
   bool operator!=(const InputLayout& o) const { return !(*this == o); }
 };

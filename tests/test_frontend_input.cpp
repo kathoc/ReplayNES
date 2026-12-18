@@ -1090,6 +1090,41 @@ TEST_CASE("paddle: report, frame and speeds") {
   rnf_paddle_release(p, nullptr);
   rnf_paddle_motion(p, -2, 0, 0);
   CHECK(rnf_paddle_menu_steps(p) == 0);  // the part turned before the release is gone
+  // A layout with the dial's count axis: the turn goes there in the port's units (185 a count at speed 1, the
+  // fraction kept for the next frame), the axis has no speed from the paddle; the frontend lists no action for it.
+  {
+    const char* counted = R"({"name":"fbneo:dial","recordBytes":9,"buttons":[{"id":"p1.b1","byte":3,"bit":0}],"axes":[{"id":"p1.axis.x","byte":5,"relative":true,"deadzone":0.2},{"id":"p1.axis.x.count","byte":7}]})";
+    REQUIRE(rnf_input_set_layout_json(counted) == RN_OK);
+    for (size_t i = 0; i < rnf_input_action_count(); ++i) {
+      rnf_action_info a{};
+      REQUIRE(rnf_input_action_get(i, &a));
+      CHECK(std::strstr(a.id, ".count") == nullptr);
+    }
+    rn_input* c = rn_input_new();
+    REQUIRE(rn_input_set_layout_json(c, counted) == RN_OK);
+    REQUIRE(rn_input_bind(c, "pd:paddle", "p1.axis.x") == RN_OK);
+    rnf_paddle_release(p, c);
+    auto frame = [&](int counts) {
+      rnf_paddle_motion(p, counts, 0, 0);
+      rnf_paddle_frame(p, c);
+      rn_input_record r{};
+      rn_input_sample_record(c, 0, &r);
+      return std::make_pair(int16_t(r.bytes[5] | r.bytes[6] << 8), int16_t(r.bytes[7] | r.bytes[8] << 8));
+    };
+    auto f = frame(10);
+    CHECK_EQ(f.first, 0);
+    CHECK_EQ(f.second, 1850);
+    REQUIRE(rn_input_set_setting(c, RNF_PADDLE_SPEED, 0.2) == RN_OK);
+    CHECK_EQ(frame(1).second, 37);
+    rnf_paddle_release(p, c);
+    REQUIRE(rn_input_set_setting(c, RNF_PADDLE_SPEED, 1.0 / 370) == RN_OK);  // half a unit a count
+    CHECK_EQ(frame(1).second, 0);
+    CHECK_EQ(frame(1).second, 1);  // the two halves
+    rnf_paddle_release(p, c);
+    CHECK_EQ(frame(-200).second, -100);
+    rn_input_free(c);
+    REQUIRE(rnf_input_set_layout_json(layout) == RN_OK);
+  }
   rnf_paddle_free(p);
   rn_input_free(in);
   rnf_input_set_layout_json(nullptr);

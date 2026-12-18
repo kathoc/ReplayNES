@@ -36,6 +36,9 @@ Status InputPipeline::setLayout(const InputLayout& layout) {
   RN_TRY(layout.validate());
   std::lock_guard<std::mutex> g(m_);
   layout_ = layout;
+  countAxes_.clear();
+  for (const auto& a : layout_.axes)
+    if (isCountAxis(a.id)) countAxes_.insert(a.id);
   for (auto it = bind_.begin(); it != bind_.end();) it = knownAction(it->second) ? std::next(it) : bind_.erase(it);
   for (auto it = buttonTurbo_.begin(); it != buttonTurbo_.end();) it = knownAction(it->first) ? std::next(it) : buttonTurbo_.erase(it);
   latched_.clear();
@@ -194,8 +197,11 @@ bool InputPipeline::actionHeld(const std::string& action, uint64_t* lastSeq) con
 // Sum of the analog sources bound to the axis action (a digital input bound to it counts 1).
 float InputPipeline::axisValue(const std::string& action) const {
   float v = 0;
+  const bool counted = countAxes_.count(action + kCountAxisSuffix) != 0;
   for (auto& kv : bind_) {
     if (kv.second != action) continue;
+    // A source giving counts (a paddle) feeds this axis's count axis instead, when the layout has one.
+    if (counted && analog_.count(kv.first + kCountAxisSuffix)) continue;
     auto a = analog_.find(kv.first);
     if (a != analog_.end()) v += a->second;
     else if (pressed_.count(kv.first)) v += 1.f;
@@ -241,7 +247,19 @@ void InputPipeline::sampleRecord(uint64_t frame, InputRecord& out) {
     }
   }
   for (const auto& a : layout_.axes) {
-    int16_t v = int16_t(std::lround(axisValue(a.id) * 32767.f));
+    int16_t v = 0;
+    if (isCountAxis(a.id)) {  // the counts of the sources bound to its axis, as they are (the core's units)
+      const std::string axis = a.id.substr(0, a.id.size() - std::char_traits<char>::length(kCountAxisSuffix));
+      double sum = 0;
+      for (auto& kv : bind_) {
+        if (kv.second != axis) continue;
+        auto c = analog_.find(kv.first + kCountAxisSuffix);
+        if (c != analog_.end()) sum += c->second;
+      }
+      v = int16_t(std::clamp(std::lround(sum), -32768L, 32767L));
+    } else {
+      v = int16_t(std::lround(axisValue(a.id) * 32767.f));
+    }
     out.setByte(a.byte, uint8_t(uint16_t(v) & 0xFF));
     out.setByte(a.byte + 1u, uint8_t(uint16_t(v) >> 8));
   }

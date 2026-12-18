@@ -108,7 +108,8 @@ struct Host {
   // 0.3.1, 3 = now. Index 0 unused.
   size_t layoutSize[4] = {0, 0, 0, 0};
   rn::InputLayout layout;            // from FBNeo's input descriptors for the loaded content
-  struct AxisSource { unsigned port, index, id; size_t layoutByte; };
+  // countByte: the axis's count axis (a dial's: a paddle's counts in the port's units), 0 = none.
+  struct AxisSource { unsigned port, index, id; size_t layoutByte, countByte = 0; };
   std::vector<AxisSource> axes;
   std::string contentId;
   uint32_t samplesPerFrame = 0;
@@ -260,6 +261,16 @@ void buildLayout(Host& h) {
     std::string other = a.id.substr(0, k + 1) + (name.back() == 'x' ? name.substr(0, name.size() - 1) + "y" : name.substr(0, name.size() - 1) + "x");
     for (auto& b : l.axes)
       if (b.id == other && real(a) && real(b)) a.square = true;
+  }
+  // A dial's count axis (docs/plans/2026-12-18-paddle-trackball-all-platforms.md, "Paddle counts straight to the
+  // game"): after every other byte, so a project recorded before it reads the same bytes; its value goes to the
+  // driver's port past FBNeo's conversion of the axis (ReplayArcadeAnalogCounts).
+  for (size_t i = 0, n = l.axes.size(); i < n; ++i) {
+    if (!l.axes[i].relative || l.recordBytes + 2 > rn::kInputRecordBytes) continue;
+    rn::InputLayout::Axis c{l.axes[i].id + rn::kCountAxisSuffix, l.axes[i].label + " (counts)", uint16_t(l.recordBytes)};
+    h.axes[i].countByte = l.recordBytes;
+    l.recordBytes += 2;
+    l.axes.push_back(c);
   }
   for (auto& kv : buttons) {
     unsigned port = kv.first.first, id = kv.first.second;
@@ -790,3 +801,13 @@ void registerFbneoCore(const FbneoSettings& settings) {
 }
 
 }  // namespace rac
+
+// FBNeo's libretro input (the ReplayArcade patch to retro_input.cpp), for a dial axis: this frame's counts.
+int ReplayArcadeAnalogCounts(int port, int index, int id) {
+  const rn::InputRecord* r = rac::host().input;
+  if (!r || port < 0 || port >= int(rac::kMaxPorts)) return 0;
+  for (auto& a : rac::host().axes)
+    if (int(a.port) == port && int(a.index) == index && int(a.id) == id && a.countByte)
+      return int16_t(r->byte(a.countByte) | r->byte(a.countByte + 1) << 8);
+  return 0;
+}

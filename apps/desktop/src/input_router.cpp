@@ -1689,6 +1689,8 @@ void InputRouter::paddleThread() {
   SDL_hid_device* dev = nullptr;
   bool gotReport = false;
   Uint32 unreadableAt = ~0u;  // the change count when a device opened but did not read
+  int turnCounts = 0, turnLost = 0;  // a turn of the paddle in a game, logged when it rests
+  Uint64 turnAt = 0;
   std::string lastNote;
   auto note = [&](const std::string& s) {
     if (s != lastNote) std::fprintf(stderr, "paddle: %s\n", s.c_str());
@@ -1716,6 +1718,20 @@ void InputRouter::paddleThread() {
       paddleViaHid_ = true;
       paddleConnected_ = true;
       push(0, true);
+    }
+    // A turn of the paddle in a game, for the log once it rests (0.8 s): its counts, and those past a frame's
+    // limit (tuning the speed against a game's own: Cameltry, 2026-12-18).
+    {
+      int counts = 0, lost = 0;
+      rnf_paddle_take_turn(paddle_, &counts, &lost);
+      if (counts || lost) {
+        turnCounts += counts;
+        turnLost += lost;
+        turnAt = SDL_GetTicks();
+      } else if ((turnCounts || turnLost) && SDL_GetTicks() - turnAt > 800) {
+        std::fprintf(stderr, "paddle: turned %d counts (%d past a frame's limit)\n", turnCounts, turnLost);
+        turnCounts = turnLost = 0;
+      }
     }
     const int n = SDL_hid_read_timeout(dev, buf, sizeof buf, 100);
     if (n < 0) {  // unplugged, or not readable after all

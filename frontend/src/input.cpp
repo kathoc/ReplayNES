@@ -738,6 +738,10 @@ rn_status rnf_input_set_layout_json(const char* json) {
   RNF_GUARD_BEGIN
   rn::InputLayout next = rn::InputLayout::nes();
   if (json && !rn::InputLayout::fromJson(json, next).ok()) return fail(RN_ERR_INVALID_ARG, "invalid input layout");
+  // A dial's count axis is no action of its own: a paddle's counts reach it through its axis's binding
+  // (InputPipeline, rnf_paddle_frame) - nothing to list, bind or show.
+  next.axes.erase(std::remove_if(next.axes.begin(), next.axes.end(), [](const rn::InputLayout::Axis& a) { return rn::isCountAxis(a.id); }),
+                  next.axes.end());
   std::vector<OwnedAction> owned;
   if (!next.isNes()) {
     for (auto& b : next.buttons) {

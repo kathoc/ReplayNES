@@ -86,3 +86,41 @@ into: Windows and Linux are VMs on macsrv, which nobody touches).
   Windows: the OS mouse of its name gives the paddle and the trackball where the HID does not read (not tried).
 - iPhone / iPad: GCMouse by name; motion and scroll; buttons by GameController's numbering (not measured). The
   iPhone's Controls page has six rows: while the controller is plugged in its row takes Touch Controls' place.
+
+## Paddle counts straight to the game (2026-12-18, plan A, the author's approval)
+
+Measured on the Legion Tab with Cameltry: a turn of the paddle is about 768 counts (2 turns 1541, 4 turns 3067, a fast
+turn 770 with 37 cut off). The game turned about 135° for a slow turn, and a different amount at other speeds: the
+counts became a speed (-1..1) and went through FBNeo's libretro input (dead zone 200, rescaled to at most ±824 a
+frame) and the driver's dial code. No single factor can match 360°, 720° and 1440°, and ±824 a frame caps a 1:1
+paddle at about 0.45 turns a second (a fast turn is about 1.5).
+
+Adopted:
+- The core declares, after all its other bytes, a count axis `<axis>.count` (int16) for each dial-like axis
+  (kRelativeInputs). The value is in the units of the driver's port, added by a FBNeo patch to the port's value
+  after the libretro conversion (retro_input.cpp, BIT_ANALOG_REL: ReplayArcadeAnalogCounts). Nothing else reaches it:
+  sticks, mice, the trackball, buttons and games without dials take the same path as before.
+- InputPipeline: a physical input may give counts beside its value (`<source>.count`, e.g. `pd:paddle.count`). For an
+  axis whose layout has its count axis, such a source's counts go to the count axis (summed, int16) and its value is
+  left out of the axis; with no count axis (an older project) its value goes to the axis as before.
+- rnf_paddle_frame gives `pd:paddle.count`: counts × kPortPerCount × the paddle speed, the fraction carried over.
+- Projects: a stored layout equal to the core's without its count axes opens (the records have no count bytes: zero);
+  the session keeps the stored layout, so an old project plays and records as before. New projects record the counts.
+- The frontend's layout leaves the count axes out (no action, no binding, nothing in Controls).
+
+Set aside: more counts through the existing axis (the ±824 cap stays); a correction curve over the speed path (B: it
+cannot match every speed); a layout change for all axes (every arcade project would stop opening).
+
+Results (2026-12-18, the Legion Tab and the Mac):
+- test_fbneo_core: the count axis changes Cameltry and Arkanoid (frames before the counts identical); an older
+  project (its manifest's layout without count axes) opens, keeps that layout through a power-on, has the core's
+  hints, and the paddle turns it through the axis as before; record / replay / export of Aliens, Daimakai, Gradius,
+  Gradius II, Salamander, Arkanoid, Cameltry and Syvalion pass. Syvalion's trackball does nothing in the scripted run
+  either way: not tested there.
+- Two faults found on the way, both fixed at the cause: Session::powerOnFresh replaced an older project's layout
+  with the core's at every power-on (the app's counts were then dropped: no turn at all); keeping the stored layout
+  itself lost the frontend's hints (dial, dead zone: slow turns fell under FBNeo's dead zone). It now keeps the core's
+  layout without its count axes.
+- kPortPerCount: 144 turned Cameltry's maze about 140° for a half turn of the paddle; 185 (144 × 180 / 140) - the
+  author: "a little off, but much better; fix it here". The paddle speed setting fine-tunes per game.
+- Only a project begun with this build (or later) takes the counts; older projects keep the speed path.

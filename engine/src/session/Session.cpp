@@ -45,7 +45,16 @@ Status Session::checkpointData(const Checkpoint& c, std::vector<uint8_t>& scratc
 
 Status Session::powerOnFresh() {
   RN_TRY(coreLoadContent());
-  layout_ = core_->inputLayout();
+  // A project recorded before the core gave its dials count axes keeps its layout (ProjectStore: its records
+  // have no count bytes) through every power-on - a seek to frame 0, a reset - not only the first. Replaced by
+  // the core's there, the app recorded counts the project's records then dropped: Cameltry's older project did
+  // not turn at all (the Legion Tab, 2026-12-18).
+  // It is taken from the core's (without the count axes: the same bytes and ids as the project's), for the
+  // frontend's hints a stored layout has not (a dial, its dead zone): the stored one's own made the paddle's slow
+  // turns fall under the dead zone (2026-12-18).
+  const InputLayout& core = core_->inputLayout();
+  const InputLayout older = core.withoutCountAxes();
+  layout_ = layout_ != core && older == layout_ ? older : core;
   frame_ = 0;
   audioValid_ = false;
   return Status::Ok();

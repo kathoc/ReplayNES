@@ -445,6 +445,9 @@ void rnf_paddle_release(rnf_paddle* p, rn_input* in);
 /** While a menu or the library has the controller instead of a game: the steps the paddle turned since the
  *  last call, + = right; takes its motion (any thread). */
 int rnf_paddle_menu_steps(rnf_paddle* p);
+/** For the log (tuning the speed): the paddle's counts given to the game since the last call (+ = right), and
+ *  how many of them a frame's limit of a dial unit cut off. */
+void rnf_paddle_take_turn(rnf_paddle* p, int* counts, int* lost);
 /** The same: the trackball's counts since the last call (x right +, y down +; the menus' pointer). */
 void rnf_paddle_take_ball(rnf_paddle* p, int* dx, int* dy);
 /* A speed factor (0.25 - 4, nine steps of sqrt 2) and a slider's position (0..1) both ways. */

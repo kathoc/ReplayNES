@@ -3519,10 +3519,33 @@ index 9e8983568..67de51ffe 100644
  	pBurnSoundOut = bEmulateAudio ? pAudBuffer : NULL; // Set to NULL to skip sound rendering
  
 diff --git a/src/burner/libretro/retro_input.cpp b/src/burner/libretro/retro_input.cpp
-index ffc57cfb7..473cc103c 100644
+index ffc57cfb7..666b87c3b 100644
 --- a/src/burner/libretro/retro_input.cpp
 +++ b/src/burner/libretro/retro_input.cpp
-@@ -3520,6 +3520,9 @@ void InputInit()
+@@ -489,6 +489,9 @@ static inline int CinpState(int nCode)
+ 
+ #undef FAKE_ANALOG_DEADZONE
+ 
++// ReplayArcade (FbneoCore.cpp): the counts its input record holds for a dial axis this frame, 0 for others.
++INT32 ReplayArcadeAnalogCounts(int port, int index, int id);
++
+ static inline int CinpJoyAxis(int port, int axis)
+ {
+ 	int index = sAxiBinds[axis].index;
+@@ -3451,6 +3454,12 @@ void InputMake(void)
+ 					// note: negative numbers are 1 more than their positive counterpart
+ 					nJoy = scalerangei(nJoy, -(scale_from + 1), scale_from, -(scale_to + 1), scale_to);
+ 
++					// ReplayArcade: a controller's counts for this dial (a paddle), in the port's units, straight
++					// through - none of the conversion above, nor its limit of +-824 a frame.
++					if (sAxiBinds[pgi->Input.JoyAxis.nAxis].index != -1)
++						nJoy += ReplayArcadeAnalogCounts(pgi->Input.JoyAxis.nJoy, sAxiBinds[pgi->Input.JoyAxis.nAxis].index,
++						                                 sAxiBinds[pgi->Input.JoyAxis.nAxis].id);
++
+ 					// Clip axis to 8 bits
+ 					if (nJoy < -32768) {
+ 						nJoy = -32768;
+@@ -3520,6 +3529,9 @@ void InputInit()
  
  	// make sure everything is clean before processing this games's inputs
  	nSwitchCode = 0;
