@@ -64,7 +64,7 @@ scripts/ship-ios-testflight.sh --check   # versions, the build number (the commi
 scripts/ship-ios-testflight.sh           # ReplayNES, then ReplayArcade; exit 1 unless both uploaded
 ```
 
-- Commit and upload without waiting for the author's go-ahead (the author, 2026-12-20); pushing still asks.
+- Commit, upload and push without waiting for the author's go-ahead (the author, 2026-12-20).
 - The simulator checks come first (`scripts/ios-gate-tests.txt`, on an iPad and an iPhone simulator; `--gate` runs
   only them). One failure: nothing is sent. Every iOS fault fixed adds the UI test that reproduces it there - it must
   fail before the fix (check that) and pass after (the author, 2026-12-20: a D-pad fix went up unconfirmed). A
