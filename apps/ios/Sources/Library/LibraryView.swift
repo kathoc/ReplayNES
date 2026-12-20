@@ -37,6 +37,7 @@ struct LibraryView: View {
                                         .accessibilityElement(children: .combine)
                                         .accessibilityIdentifier("gameCard.\(rom.relativePath)")
                                         .accessibilityAddTraits(.isButton)
+                                        .accessibilityAddTraits(focus.index == i ? .isSelected : [])  // the pad's focus (UI tests)
                                         .onTapGesture { model.playFromLibrary(rom) }
                                         .contextMenu { cardMenu(rom) }
                                         .task(id: rom.sha256) {  // no picture yet: the ROM's frame 300, made in the background

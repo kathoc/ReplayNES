@@ -64,6 +64,11 @@ scripts/ship-ios-testflight.sh --check   # versions, the build number (the commi
 scripts/ship-ios-testflight.sh           # ReplayNES, then ReplayArcade; exit 1 unless both uploaded
 ```
 
+- Commit and upload without waiting for the author's go-ahead (the author, 2026-12-20); pushing still asks.
+- The simulator checks come first (`scripts/ios-gate-tests.txt`, on an iPad and an iPhone simulator; `--gate` runs
+  only them). One failure: nothing is sent. Every iOS fault fixed adds the UI test that reproduces it there - it must
+  fail before the fix (check that) and pass after (the author, 2026-12-20: a D-pad fix went up unconfirmed). A
+  simulator pass is not the author's device: say which path the test covers and what only the device can show.
 - No direct install (devicectl, `build-ios.sh device --install`, `build-device.sh --install`): it replaces the
   TestFlight app of the same bundle id, and the author tested a different build than the one reported.
 - A build number goes up once per app: commit first, or a second upload of the same commit is refused.

@@ -32,10 +32,13 @@
 //   -sessionCycle YES         with -autoplayTestROM: close, continue, switch to the Test Cartridge, save,
 //                             background, close; writes Library/Caches/session-cycle.json with the longest
 //                             main-thread stall (no main-thread waits on the emulation thread)
+//   -virtualController YES    connect GameController's on-screen GCVirtualController (D-pad, A, B, menu) at 1 s: a
+//                             game controller the simulator has (UI tests tap its D-pad; the library's focus)
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
 import UIKit
 import QuartzCore
+import GameController
 
 enum TestHooks {
     /// Before the app model starts.
@@ -63,6 +66,9 @@ enum TestHooks {
     static func run(_ m: AppModel) {
         let d = UserDefaults.standard
         if d.bool(forKey: "resetLibraryForTests") { m.discardTemporarySession() }
+        if d.bool(forKey: "virtualController") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { VirtualPad.connect() }
+        }
         if d.bool(forKey: "importTestBatch") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
                 do { m.open(urls: try importTestBatch()) } catch { NSLog("ReplayNES: importTestBatch: \(error)") }
@@ -330,5 +336,17 @@ final class PacingProbe {
             try? data.write(to: url)
             NSLog("ReplayNES pacing: \(String(decoding: data, as: UTF8.self))")
         }
+    }
+}
+
+/// -virtualController: GameController's own on-screen controller, connected like a real one (UI tests).
+enum VirtualPad {
+    private static var pad: GCVirtualController?
+    static func connect() {
+        let c = GCVirtualController.Configuration()
+        c.elements = [GCInputDirectionPad, GCInputButtonA, GCInputButtonB]
+        let v = GCVirtualController(configuration: c)
+        pad = v
+        v.connect { error in NSLog("ReplayNES: virtual controller \(error.map { "\($0)" } ?? "connected")") }
     }
 }

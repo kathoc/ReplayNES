@@ -9,7 +9,8 @@ import UIKit
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        GamepadEvents.watch()
+        KeyboardWatch.start()
+        ArrowKeys.watch()
         return true
     }
 
@@ -36,10 +37,6 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         deliver(connectionOptions.urlContexts)
     }
 
-    func sceneDidBecomeActive(_ scene: UIScene) {
-        (scene as? UIWindowScene)?.windows.forEach(GamepadEvents.claim)
-    }
-
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         deliver(URLContexts)
     }
@@ -51,36 +48,94 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     }
 }
 
-/// The app reads the game controllers itself (InputManager): without a GCEventInteraction iPadOS also turned the
-/// D-pad into UIKit's focus moves, which went to the library's search field and opened the keyboard (2026-12-20).
-/// Every window SwiftUI shows takes one (a window made later too: became visible / key). Logged to the controller
-/// log, with the keyboard's showing and who has it, to see on a device whether the D-pad still reaches UIKit.
-enum GamepadEvents {
+/// The arrow keys are the app's navigation (the library, the Quick Menu, dialogs), ahead of UIKit's own: iPadOS's
+/// keyboard focus took the up / left arrow to the library's search field, opened the keyboard and the arrows then
+/// moved nothing (2026-12-20; LibraryFocusUITests reproduces it). Key commands with priority over the system's
+/// behaviour on each window's root view controller (SwiftUI's hosting controller: in every responder chain; the
+/// app delegate SwiftUI wraps is not). While a text field is edited they are taken off: its arrows move its caret.
+enum ArrowKeys {
+    private static let inputs = [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow,
+                                 UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow]
+    private static var editing = 0
+
     static func watch() {
         let nc = NotificationCenter.default
-        for name in [UIWindow.didBecomeVisibleNotification, UIWindow.didBecomeKeyNotification] {
+        for name in [UIWindow.didBecomeKeyNotification, UIWindow.didBecomeVisibleNotification] {
             nc.addObserver(forName: name, object: nil, queue: .main) { n in
-                if let w = n.object as? UIWindow { claim(w) }
+                if let w = n.object as? UIWindow { update(w) }
             }
         }
-        nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
-            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            let claimed = windows.filter { w in w.interactions.contains { isClaim($0) } }.count
-            ControllerLog.write("keyboard shown; first responder \(FirstResponder.find().map { String(describing: type(of: $0)) } ?? "none"), windows \(windows.count), claimed \(claimed)")
+        nc.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main) { _ in
+            editing += 1; updateAll()
+        }
+        nc.addObserver(forName: UITextField.textDidEndEditingNotification, object: nil, queue: .main) { _ in
+            editing = max(0, editing - 1); updateAll()
         }
     }
 
-    static func claim(_ w: UIWindow) {
-        guard #available(iOS 18.0, *), !w.interactions.contains(where: isClaim) else { return }
-        let i = GCEventInteraction()
-        i.handledEventTypes = .gamepad
-        w.addInteraction(i)
-        ControllerLog.write("gamepad events claimed: \(type(of: w)) root \(w.rootViewController.map { String(describing: type(of: $0)) } ?? "none")")
+    private static func updateAll() {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).forEach(update)
     }
 
-    private static func isClaim(_ i: UIInteraction) -> Bool {
-        if #available(iOS 18.0, *) { return i is GCEventInteraction }
-        return false
+    private static func update(_ w: UIWindow) {
+        if !(w.gestureRecognizers ?? []).contains(where: { $0 is PressWatch }) { w.addGestureRecognizer(PressWatch()) }
+        guard let vc = w.rootViewController else { return }
+        let ours = vc.keyCommands?.filter { $0.action == #selector(UIViewController.replaynesArrowKey(_:)) } ?? []
+        if editing > 0 { ours.forEach(vc.removeKeyCommand); return }
+        guard ours.isEmpty else { return }
+        for input in inputs {
+            let c = UIKeyCommand(input: input, modifierFlags: [], action: #selector(UIViewController.replaynesArrowKey(_:)))
+            c.wantsPriorityOverSystemBehavior = true
+            vc.addKeyCommand(c)
+        }
+    }
+
+    fileprivate static func pressed(_ input: String?) {
+        let n: NavInput = input == UIKeyCommand.inputUpArrow ? .up : input == UIKeyCommand.inputDownArrow ? .down
+            : input == UIKeyCommand.inputLeftArrow ? .left : .right
+        ControllerLog.event("arrow key \(n)")
+        AppModel.shared.handleNav(n)
+    }
+}
+
+/// For the controller log: every press a window sees (a key's code or a press type), then it steps aside.
+final class PressWatch: UIGestureRecognizer {
+    override init(target: Any? = nil, action: Selector? = nil) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        for p in presses {
+            ControllerLog.event("press: type \(p.type.rawValue)" + (p.key.map { " key \($0.keyCode.rawValue) \"\($0.charactersIgnoringModifiers)\"" } ?? ""))
+        }
+        state = .failed
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { state = .failed }
+}
+
+extension UIViewController {
+    @objc fileprivate func replaynesArrowKey(_ c: UIKeyCommand) { ArrowKeys.pressed(c.input) }
+}
+
+/// For the controller log (a device's evidence): keyboards connecting (a game controller may also be one) and the
+/// on-screen keyboard showing, with who has the focus then.
+enum KeyboardWatch {
+    static func start() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { n in
+            ControllerLog.write("keyboard connected: \((n.object as? GCKeyboard)?.vendorName ?? "?")")
+        }
+        // Which way UIKit's focus moved and where to (a device's D-pad: an arrow key, a press, or none).
+        nc.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { n in
+            guard let c = n.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext else { return }
+            let next = c.nextFocusedItem.map { String(describing: type(of: $0)) } ?? "none"
+            ControllerLog.write("focus moved to \(next), heading \(c.focusHeading.rawValue)")
+        }
+        nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in
+            ControllerLog.write("keyboard shown; first responder \(FirstResponder.find().map { String(describing: type(of: $0)) } ?? "none")")
+        }
     }
 }
 

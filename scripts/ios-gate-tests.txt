@@ -1,0 +1,5 @@
+# The iPhone / iPad checks scripts/ship-ios-testflight.sh runs on the simulators before any upload (the author's
+# rule, 2026-12-20: confirm on the simulator first; a build that fails one is not sent).
+# One xcodebuild -only-testing identifier a line (target/class or target/class/method). Every fix of an iOS fault
+# adds the test that reproduces it here: it must fail on the build before the fix and pass after it.
+ReplayNESUITests/LibraryFocusUITests
