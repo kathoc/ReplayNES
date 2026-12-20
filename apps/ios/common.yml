@@ -118,7 +118,11 @@ targets:
         # Files app: On My iPhone › <product> (= Documents: ROM/, Projects/).
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        GCSupportsControllerUserInteraction: true
+        # false: with true, iPadOS moves a UIKit focus of its own with the controller and puts it first on the library's
+        # search field, which opens the keyboard (the author's iPad, build 534, 2026-12-21: the D-pad through the Game
+        # Controller framework, 0.12 s later "focus moved to UISearchBarTextField, heading 0", no arrow key). The app's
+        # screens take the controller through GameController themselves (InputManager, handleNav).
+        GCSupportsControllerUserInteraction: false
         GCSupportedGameControllers:
           - ProfileName: ExtendedGamepad
           - ProfileName: MicroGamepad
