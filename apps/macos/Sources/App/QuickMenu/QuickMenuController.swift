@@ -124,6 +124,24 @@ final class QuickMenuController: ObservableObject {
 
     // MARK: input
 
+    /// The paddle controller's turn (InputManager.onPaddleSteps): tiles and cards an item a step in order (a row's
+    /// end goes on to the next row; a paged page's end turns the page), settings' rows and the controller page up /
+    /// down.
+    func paddleStep(_ steps: Int) {
+        guard isOpen, let m = model, steps != 0 else { return }
+        let p = page
+        if p.layout == .rows || p.layout == .custom {
+            for _ in 0..<abs(steps) { handle(steps > 0 ? .down : .up) }
+            return
+        }
+        let content = QuickMenuPages.content(p, model: m, menu: self)
+        let count = content.items.count
+        guard count > 0 else { return }
+        let j = focusIndex(p) + steps
+        if (j < 0 || j >= count) && p.paged { flipPage(p, content: content, by: steps > 0 ? 1 : -1); return }
+        setFocus(max(0, min(count - 1, j)), on: p)
+    }
+
     func handle(_ n: NavInput) {
         guard isOpen, let m = model else { return }
         let p = page
@@ -193,12 +211,16 @@ final class QuickMenuController: ObservableObject {
         switch n {
         case .menu, .escape: close()
         case .back: back()
-        case .up, .down, .left, .right where i >= els.count:
-            // On a row: up / down between the rows, up from the first back to the diagram's lowest element.
-            if n == .down, i + 1 < els.count + rows.count { setFocus(i + 1, on: p) }
-            else if n == .up, i > els.count { setFocus(i - 1, on: p) }
-            else if n == .up, let low = els.indices.max(by: { els[$0].center.y < els[$1].center.y }) { setFocus(low, on: p) }
         case .up, .down, .left, .right:
+            // (A `where` after the four would bind to .right alone: up / down / left on the diagram took the
+            // rows' branch and stepped by the elements' index - "the cursor goes anywhere", 2026-12-20.)
+            if i >= els.count {
+                // On a row: up / down between the rows, up from the first back to the diagram's lowest element.
+                if n == .down, i + 1 < els.count + rows.count { setFocus(i + 1, on: p) }
+                else if n == .up, i > els.count { setFocus(i - 1, on: p) }
+                else if n == .up, let low = els.indices.max(by: { els[$0].center.y < els[$1].center.y }) { setFocus(low, on: p) }
+                return
+            }
             guard els.indices.contains(i) else { return }
             let dx: Int32 = n == .left ? -1 : n == .right ? 1 : 0, dy: Int32 = n == .up ? -1 : n == .down ? 1 : 0
             let best = ControllerDiagramLayout.focusNext(els, from: i, dx: dx, dy: dy)

@@ -16,6 +16,7 @@ LOCAL="$HERE/Config/Signing.local.xcconfig"
 TEAM="${TEAM_ID:-}"
 BUNDLE="${BUNDLE_ID:-}"
 INSTALL=0
+TESTFLIGHT=0
 CONFIG=Release
 
 while [ $# -gt 0 ]; do
@@ -23,6 +24,7 @@ while [ $# -gt 0 ]; do
     --team) TEAM="$2"; shift 2 ;;
     --bundle-id) BUNDLE="$2"; shift 2 ;;
     --install) INSTALL=1; shift ;;
+    --testflight) TESTFLIGHT=1; shift ;;   # archive and upload for internal TestFlight testing
     --debug) CONFIG=Debug; shift ;;
     -h|--help) sed -n 2,13p "$0"; exit 0 ;;
     *) echo "unknown option: $1"; exit 2 ;;
@@ -109,6 +111,36 @@ xcodebuild -project "$HERE/ReplayNES.xcodeproj" -scheme ReplayNES -configuration
   RN_ENGINE_BUILD_DIR="$BUILD_ROOT/ios-engine" ${SIGNKC:+"OTHER_CODE_SIGN_FLAGS=--keychain $SIGNKC"} build
 APP="$DERIVED/Build/Products/$CONFIG-iphoneos/ReplayNES.app"
 echo "==> built $APP"
+
+# TestFlight (2026-12-20, the author: iPhone / iPad builds go through TestFlight; scripts/ship-ios-testflight.sh
+# sends ReplayNES and ReplayArcade together). Release archive, App Store Connect's automatic signing, internal
+# testing only; needs the app record for $BUNDLE on App Store Connect (made by hand).
+if [ "$TESTFLIGHT" = 1 ]; then
+  ARCHIVE="$BUILD_ROOT/ReplayNES-$VERSION-$BUILD.xcarchive"
+  xcodebuild -project "$HERE/ReplayNES.xcodeproj" -scheme ReplayNES -configuration Release \
+    -destination generic/platform=iOS -derivedDataPath "$BUILD_ROOT/ios-archive" -archivePath "$ARCHIVE" \
+    -allowProvisioningUpdates MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+    RN_ENGINE_BUILD_DIR="$BUILD_ROOT/ios-engine" ${SIGNKC:+"OTHER_CODE_SIGN_FLAGS=--keychain $SIGNKC"} archive || exit 1
+  OPTS="$BUILD_ROOT/ExportOptions-testflight.plist"
+  cat > "$OPTS" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>upload</string>
+  <key>teamID</key><string>$TEAM</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+  <key>uploadSymbols</key><true/>
+  <key>testFlightInternalTestingOnly</key><true/>
+</dict></plist>
+PLIST
+  # /usr/bin first: the export's rsync must be macOS's own at both ends (ReplayArcade's build-ios.sh, build 519).
+  PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH" xcodebuild -exportArchive -archivePath "$ARCHIVE" \
+    -exportOptionsPlist "$OPTS" -exportPath "$BUILD_ROOT/ios-export-$BUILD" -allowProvisioningUpdates || exit 1
+  echo "==> uploaded $BUNDLE $VERSION ($BUILD) for internal TestFlight testing"
+  exit 0
+fi
 
 if [ "$INSTALL" = 1 ]; then
   [ -n "$DEVICE" ] || { echo "error: connect and unlock the iPhone (Developer Mode on), then run again"; exit 1; }

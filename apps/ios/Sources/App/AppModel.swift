@@ -271,6 +271,7 @@ final class AppModel: ObservableObject {
         input.onConfigChanged = { [weak self] c in self?.inputConfig = c }
         input.onControllersChanged = { [weak self] c in self?.controllers = c; self?.updateUIMode() }
         input.onNav = { [weak self] n in self?.handleNav(n) }
+        input.onPaddleSteps = { [weak self] n in self?.handlePaddleSteps(n) }
         input.onPausedResume = { [weak self] in
             guard let self, self.status.hasSession, self.status.paused, !self.quickMenu.isOpen, !self.showLibrary else { return }
             self.togglePause()
@@ -630,6 +631,13 @@ final class AppModel: ObservableObject {
         default:
             if libraryOn { LibraryFocus.shared.handle(n, model: self) }
         }
+    }
+
+    /// The paddle controller's turn while the menus have it (InputManager.onPaddleSteps): a dialog's choices as left /
+    /// right, the Quick Menu an item a step in order, the library a card a step (its left / right are in order).
+    func handlePaddleSteps(_ steps: Int) {
+        if alert == nil || !upperHalfLayout, quickMenu.isOpen { quickMenu.paddleStep(steps); return }
+        for _ in 0..<abs(steps) { handleNav(steps > 0 ? .right : .left) }
     }
 
     /// TopDialog with the pad: left / right choose, confirm runs, back / B runs the cancel action.

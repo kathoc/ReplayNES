@@ -13,7 +13,8 @@ final class PaddleGCMouse {
     var onChange: (() -> Void)?
     /// A game plays (main thread): the controller's values go to it.
     var live = false {
-        didSet { if !live && oldValue { rnf_paddle_release(paddle, input?.handle) } }
+        // Both ways: a turn made in the menus is not the game's, nor the game's the menus'.
+        didSet { if live != oldValue { rnf_paddle_release(paddle, input?.handle) } }
     }
     private var mice: [ObjectIdentifier: GCMouse] = [:]
     private(set) var connected = false {
@@ -30,6 +31,7 @@ final class PaddleGCMouse {
             if mice.removeValue(forKey: ObjectIdentifier(m)) != nil {
                 connected = !mice.isEmpty
                 rnf_paddle_release(paddle, input?.handle)
+                input?.updateMouseCapture()   // the menus' polling of the paddle
             }
         }
         GCMouse.mice().forEach { attach($0) }
@@ -43,12 +45,13 @@ final class PaddleGCMouse {
         guard rnf_paddle_is_device_name(name) != 0, let mi = m.mouseInput else { return }
         mice[ObjectIdentifier(m)] = m
         connected = true
+        input?.updateMouseCapture()
         mi.mouseMovedHandler = { [weak self] _, dx, dy in
-            guard let self, self.live else { return }
+            guard let self else { return }   // the menus too: the paddle steps them (onPaddleSteps)
             rnf_paddle_motion(self.paddle, 0, Int32(dx.rounded()), Int32((-dy).rounded()))   // GameController: up +
         }
         mi.scroll.yAxis.valueChangedHandler = { [weak self] _, v in
-            guard let self, self.live, v != 0 else { return }
+            guard let self, v != 0 else { return }
             rnf_paddle_motion(self.paddle, Int32((-v).rounded()), 0, 0)   // the paddle: right = the wheel down
         }
         var buttons: [(Int, GCControllerButtonInput)] = [(1, mi.leftButton)]
@@ -64,9 +67,11 @@ final class PaddleGCMouse {
     private func button(_ number: Int, _ down: Bool) {
         ControllerLog.event("paddle controller button \(number) \(down ? "down" : "up")")
         let usage = number   // a HID button usage, if GameController numbers them so (22-30)
-        if down, let input, input.capturePaddleButton("pd:b\(usage)") { return }
-        guard live || !down, let h = input?.handle else { return }
-        rnf_paddle_button(paddle, h, Int32(usage), down ? 1 : 0)
+        guard let input else { return }
+        // A release always reaches the core (its held state; a press after the menus is a new press).
+        if input.routePaddleButton(usage, down), down { return }
+        guard live || !down else { return }
+        rnf_paddle_button(paddle, input.handle, Int32(usage), down ? 1 : 0)
     }
 }
 #endif

@@ -81,6 +81,28 @@ final class LibraryNav: ObservableObject {
         page = i / max(1, perPage)
     }
 
+    /// The paddle controller's turn (InputManager.onPaddleSteps): the games a step a card in order (a row's end goes
+    /// on to the next row and the next page); the projects list up / down; from the bar or the Continue card a
+    /// right turn goes to the first game, a left turn from the first game to the Continue card.
+    func paddleStep(_ steps: Int, model m: AppModel) {
+        if projectsOf != nil {
+            for _ in 0..<abs(steps) { handle(steps > 0 ? .down : .up, model: m) }
+            return
+        }
+        let list = entries(m.library)
+        guard !list.isEmpty, steps != 0 else { return }
+        let hero = LibraryHome.continueItem(m) != nil
+        let i: Int
+        if focus < 0 { i = steps > 0 ? 0 : focus }
+        else if focus + steps < 0 { i = hero ? Self.heroFocus : 0 }
+        else { i = min(list.count - 1, focus + steps) }
+        guard i != focus else { return }
+        withAnimation(QMStyle.anim) {
+            focus = i
+            if i >= 0 { page = i / max(1, perPage) }
+        }
+    }
+
     func handle(_ n: NavInput, model m: AppModel) {
         let library = m.library
         if let rom = projectsOf {

@@ -53,6 +53,25 @@ page has anything else. trunk itself never has `.github/README.md`.
    `gh release upload v<version> dist/ReplayNES-<version>-android-arm64.apk --repo kathoc/ReplayNES`.
    There is no update feed: users install the newer APK over the old one.
 
+## iPhone / iPad: TestFlight, both apps at once
+
+The author's rule (2026-12-20): iPhone / iPad builds reach the author only through internal TestFlight testing,
+and ReplayNES and ReplayArcade always go up together - apps/ios and apps/macos/Sources are shared, so an iOS
+change is in both apps.
+
+```sh
+scripts/ship-ios-testflight.sh --check   # versions, the build number (the commit count), uncommitted changes
+scripts/ship-ios-testflight.sh           # ReplayNES, then ReplayArcade; exit 1 unless both uploaded
+```
+
+- No direct install (devicectl, `build-ios.sh device --install`, `build-device.sh --install`): it replaces the
+  TestFlight app of the same bundle id, and the author tested a different build than the one reported.
+- A build number goes up once per app: commit first, or a second upload of the same commit is refused.
+- Claude Code enforces both: `scripts/hooks/ios-ship-guard.py` (PreToolUse, registered in the local
+  `.claude/settings.json`) blocks a single app's upload and a direct install.
+- Tell the author the version and build number sent, and that Apple's processing takes 10-30 minutes; read the
+  build on the device (`devicectl device info apps`) before reading its logs.
+
 ## Android release signing
 
 - Dedicated key (created 2026-11-05 on macsrv; RSA 4096, PKCS12, alias `replaynes`), in

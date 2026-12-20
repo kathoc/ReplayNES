@@ -93,6 +93,7 @@ final class MouseInput {
         paddleConnected = count > 0
         NSLog("ReplayNES: paddle & trackball %@", paddleConnected ? "connected" : "not connected")
         if paddleConnected { requestAndOpen() } else { rnf_paddle_release(paddle, input?.handle) }
+        input?.updateMouseCapture()   // the menus' polling of the paddle
     }
 
     /// Opens the mice, asking for Input Monitoring when it is not given yet (the dialog once; System Settings later).
@@ -119,7 +120,9 @@ final class MouseInput {
     func setPaddleLive(_ on: Bool) {
         guard on != paddleLive else { return }
         paddleLive = on
-        if on { if paddleConnected { requestAndOpen() } } else { rnf_paddle_release(paddle, input?.handle) }
+        // Both ways: a turn made in the menus is not the game's, nor the game's the menus'.
+        rnf_paddle_release(paddle, input?.handle)
+        if on, paddleConnected { requestAndOpen() }
     }
 
     /// Main thread: the game takes the mouse, or gives it back (a menu, the library, Esc, the app inactive).
@@ -190,11 +193,14 @@ final class MouseInput {
     /// The paddle controller (main thread, IOHID's run loop): a button press waited for by Controls › Paddle &
     /// Trackball › Buttons, or the game's input while one plays.
     private func handlePaddle(page: Int, usage: Int, value: Int) {
-        if page == kHIDPage_Button, value != 0, let input, input.capturePaddleButton("pd:b\(usage)") { return }
-        guard paddleLive, let h = input?.handle else { return }
+        guard let input else { return }
         if page == kHIDPage_Button {
-            rnf_paddle_button(paddle, h, Int32(usage), value != 0 ? 1 : 0)
+            // A release always reaches the core (its held state; a press after the menus is a new press).
+            if input.routePaddleButton(usage, value != 0), value != 0 { return }
+            guard paddleLive || value == 0 else { return }
+            rnf_paddle_button(paddle, input.handle, Int32(usage), value != 0 ? 1 : 0)
         } else if page == kHIDPage_GenericDesktop, value != 0 {
+            // The motion goes to the core in the menus too: the paddle steps them (InputManager.onPaddleSteps).
             let v = Int32(truncatingIfNeeded: value)
             switch usage {
             case kHIDUsage_GD_X: rnf_paddle_motion(paddle, 0, v, 0)

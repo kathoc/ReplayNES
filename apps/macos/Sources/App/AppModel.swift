@@ -197,6 +197,7 @@ final class AppModel: ObservableObject {
         input.onConfigChanged = { [weak self] c in self?.inputConfig = c }
         input.onControllersChanged = { [weak self] c in self?.controllers = c; self?.updateUIMode() }
         input.onNav = { [weak self] n in self?.handleNav(n) }
+        input.onPaddleSteps = { [weak self] n in self?.handlePaddleSteps(n) }
         input.onPracticeStop = { [weak self] in
             guard let self, self.status.practicing, !self.quickMenu.isOpen, !self.showLibrary else { return }
             self.practiceStop()
@@ -1159,6 +1160,16 @@ final class AppModel: ObservableObject {
         default:
             if libraryOn { libraryNav.handle(n, model: self) }
         }
+    }
+
+    /// The paddle controller's turn while the menus have it (InputManager.onPaddleSteps): a dialog's choices and the
+    /// export sheet as left / right, the Quick Menu and the library an item a step in order.
+    func handlePaddleSteps(_ steps: Int) {
+        if !dialogs.isActive && !exportTakesPad {
+            if quickMenu.isOpen { quickMenu.paddleStep(steps); return }
+            if !status.hasSession || showLibrary { libraryNav.paddleStep(steps, model: self); return }
+        }
+        for _ in 0..<abs(steps) { handleNav(steps > 0 ? .right : .left) }
     }
 
     /// Navigation mode, the Metal pill and its glyph follow the session / pause / menu / library.

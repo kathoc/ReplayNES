@@ -510,6 +510,44 @@ final class InputManager {
         return true
     }
 
+    // MARK: the paddle controller in the menus (docs/plans/2026-12-18-paddle-trackball-all-platforms.md)
+
+    /// Main thread: the paddle turned while a menu, a dialog or the library has the controller (steps, + = right;
+    /// a step is 17 counts: rnf_paddle_menu_steps).
+    var onPaddleSteps: ((Int) -> Void)?
+    private var paddleNavTimer: Timer?
+
+    /// Main thread: the controller's button, before the game. Controls waiting for a button takes it; a button
+    /// bound to the Quick Menu (white by default) opens / closes it, in a game or the menus, and is never the
+    /// game's; in the menus right purple confirms, left purple goes back. True when taken (a release taken here
+    /// still reaches rnf_paddle_button: the core's held state stays true to the controller).
+    func routePaddleButton(_ usage: Int, _ down: Bool) -> Bool {
+        let id = "pd:b\(usage)"
+        if down, capturePaddleButton(id) { return true }
+        if isMenuInput(id) {
+            if down { post(.menu) }
+            return true
+        }
+        guard usage == 29 || usage == 30, isNavMode else { return false }
+        if down { post(usage == 30 ? .confirm : .back) }
+        return true
+    }
+
+    /// Main thread: polls the paddle's turn for the menus while they have the controller and it is plugged in.
+    private func updatePaddleNav() {
+        let on = isNavMode && paddleConnected
+        if !on { paddleNavTimer?.invalidate(); paddleNavTimer = nil; return }
+        guard paddleNavTimer == nil else { return }
+        _ = rnf_paddle_menu_steps(paddle)   // a turn from before the menus is not a step
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let steps = Int(rnf_paddle_menu_steps(self.paddle))
+            if steps != 0 { self.onPaddleSteps?(steps) }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        paddleNavTimer = t
+    }
+
     /// The game's bindings use the mouse (an ms: id bound to a game action: another core's analog controls).
     private var mouseGame: Bool {
         layoutActive && runtimeConfig.bindings.contains { $0.input.hasPrefix("ms:") && !$0.action.hasPrefix("hk.") }
@@ -517,6 +555,7 @@ final class InputManager {
 
     /// Main thread: the mouse belongs to the game while it plays one that uses it, not behind a menu.
     func updateMouseCapture() {
+        updatePaddleNav()
         #if os(macOS)
         navLock.lock(); let nav = navOn; navLock.unlock()
         let active = NSApplication.shared.isActive, game = mouseGame
@@ -548,7 +587,7 @@ final class InputManager {
     /// Without the dead zone FBNeo ignored a hand's slow turn (below a fifth of the scale: the trackball barely
     /// moved Arkanoid's paddle, the paddle not at all, 2026-12-18).
     func beginMouseFrame() {
-        rnf_paddle_frame(paddle, handle)
+        if !isNavMode { rnf_paddle_frame(paddle, handle) }   // behind a menu its turn is the menu's
         #if os(macOS)
         guard mouse.captured else { return }
         let (dx, dy) = mouse.takeMotion()

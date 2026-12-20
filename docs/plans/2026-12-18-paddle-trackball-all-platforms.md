@@ -124,3 +124,22 @@ Results (2026-12-18, the Legion Tab and the Mac):
 - kPortPerCount: 144 turned Cameltry's maze about 140° for a half turn of the paddle; 185 (144 × 180 / 140) - the
   author: "a little off, but much better; fix it here". The paddle speed setting fine-tunes per game.
 - Only a project begun with this build (or later) takes the counts; older projects keep the speed path.
+
+## The paddle in the menus on the Mac and iPhone / iPad (2026-12-20, the author's request)
+
+Same behaviour as the desktop and Android builds, in the shared InputManager (apps/macos/Sources/App):
+- `routePaddleButton`: Controls' capture first; a button bound to hk.menu (white by default) opens / closes the
+  Quick Menu in a game and the menus and never reaches the game; in the menus right purple = confirm, left purple =
+  back. A release always reaches rnf_paddle_button, so the core's held state stays true (the desktop's "white
+  toggled twice" fault).
+- The paddle's motion reaches rnf_paddle in the menus too; a main-thread timer (60 Hz, only while the menus have
+  the controller and it is plugged in) takes rnf_paddle_menu_steps and calls `onPaddleSteps`. The game's frame
+  takes no paddle turn behind a menu; going live or back releases the turn both ways.
+- AppModel.handlePaddleSteps: a dialog / the export sheet left / right; the Quick Menu (QuickMenuController.paddleStep:
+  tiles and cards an item a step, a paged page's end turns the page; rows and the controller page up / down); the
+  library (Mac LibraryNav.paddleStep: the cards in order, the Continue card before the first; iPhone: its left /
+  right, already in order).
+- The trackball: the system's own pointer (a HID mouse on the Mac; iPadOS's pointer). No click from the
+  controller's buttons there (set aside: synthesising clicks needs Accessibility on the Mac).
+- Not measured: on iPhone / iPad GameController numbers the buttons, not by HID usage (PaddleGCMouse's guess);
+  white / purple there wait for a device's log.
