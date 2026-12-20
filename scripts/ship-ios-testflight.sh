@@ -73,4 +73,6 @@ if [ -n "$failed" ]; then
   echo "FAILED:$failed (the other one is uploaded: the two apps differ until this is fixed)"
   exit 1
 fi
-echo "==> both uploaded ($BUILD)"
+# The numbers each upload printed: its own script counts the commits when it starts (a commit made meanwhile moves
+# it on; 2026-12-20 this line said 533 for two builds 534).
+echo "==> both uploaded: $(grep -h "==> uploaded" "$LOGDIR/ship-ios-testflight-$BUILD-nes.log" "$LOGDIR/ship-ios-testflight-$BUILD-arcade.log" | sed 's/==> uploaded //; s/ for internal TestFlight testing//' | tr '\n' ';')"
