@@ -4,6 +4,7 @@
 // the Files app: On My iPhone › ReplayNES › ROM).
 // SPDX-License-Identifier: GPL-2.0-or-later
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
@@ -14,6 +15,7 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var importing = false
     @State private var projectsOf: LibraryROM?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         NavigationStack {
@@ -65,9 +67,21 @@ struct LibraryView: View {
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("ReplayNES")
-            .searchable(text: $query, prompt: Text(L("Search games")))
+            // Not .searchable: iPadOS's focus system put its field in focus on a controller's press, which opened the
+            // keyboard (the author's iPad, no keyboard attached). LibrarySearchField cannot be focused by it; a tap edits it.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if sizeClass == .compact {
+                    LibrarySearchField(text: $query, prompt: L("Search games"))
+                        .frame(height: 36).padding(.horizontal, 16).padding(.vertical, 6)
+                }
+            }
             .onChange(of: query) { _, q in focus.query = q }
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    if sizeClass != .compact {
+                        LibrarySearchField(text: $query, prompt: L("Search games")).frame(width: 300, height: 36)
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     if model.status.hasSession {
                         Button { model.hideLibraryScreen() } label: { Label(L("Back to Game"), systemImage: "chevron.left") }
@@ -306,5 +320,47 @@ struct ProjectsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(String(localized: "Done")) { dismiss() } } }
         }
+    }
+}
+
+// MARK: search field
+
+/// The library's search field. iPadOS's focus system takes no part in it (canBecomeFocused, UIKit's single source of
+/// truth for focus): with a game controller it put the system's search field in focus on the first press and the
+/// keyboard opened (build 534 / 536 on the author's iPad: the D-pad, then "focus moved to UISearchBarTextField,
+/// heading 0", then the keyboard; no keyboard attached). Touch editing does not go through focus.
+final class UnfocusableSearchTextField: UISearchTextField {
+    override var canBecomeFocused: Bool { false }
+}
+
+struct LibrarySearchField: UIViewRepresentable {
+    @Binding var text: String
+    let prompt: String
+
+    func makeUIView(context: Context) -> UnfocusableSearchTextField {
+        let f = UnfocusableSearchTextField()
+        f.placeholder = prompt
+        f.returnKeyType = .search
+        f.autocorrectionType = .no
+        f.clearButtonMode = .whileEditing
+        f.delegate = context.coordinator
+        f.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .editingChanged)
+        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return f
+    }
+
+    func updateUIView(_ f: UnfocusableSearchTextField, context: Context) {
+        context.coordinator.text = $text
+        if f.text != text { f.text = text }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var text: Binding<String>
+        init(text: Binding<String>) { self.text = text }
+        @objc func changed(_ f: UITextField) { text.wrappedValue = f.text ?? "" }
+        func textFieldShouldReturn(_ f: UITextField) -> Bool { f.resignFirstResponder(); return true }
     }
 }

@@ -9,6 +9,9 @@ import UIKit
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The build in the log: which build ran is read from here (devicectl's list of apps is wrong for TestFlight builds).
+        let info = Bundle.main.infoDictionary
+        ControllerLog.write("launch \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))")
         KeyboardWatch.start()
         ArrowKeys.watch()
         return true
@@ -126,6 +129,17 @@ enum KeyboardWatch {
         let nc = NotificationCenter.default
         nc.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { n in
             ControllerLog.write("keyboard connected: \((n.object as? GCKeyboard)?.vendorName ?? "?")")
+        }
+        nc.addObserver(forName: .GCKeyboardDidDisconnect, object: nil, queue: .main) { n in
+            ControllerLog.write("keyboard disconnected: \((n.object as? GCKeyboard)?.vendorName ?? "?")")
+        }
+        if let k = GCKeyboard.coalesced { ControllerLog.write("keyboard at launch: \(k.vendorName ?? "?")") }
+        // In the background iPadOS may let the controllers go: when the app came and went is in the log too.
+        nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            ControllerLog.write("app active")
+        }
+        nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in
+            ControllerLog.write("app in background")
         }
         // Which way UIKit's focus moved and where to (a device's D-pad: an arrow key, a press, or none).
         nc.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { n in

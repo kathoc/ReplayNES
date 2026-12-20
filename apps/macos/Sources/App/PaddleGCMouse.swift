@@ -28,6 +28,7 @@ final class PaddleGCMouse {
         }
         nc.addObserver(forName: .GCMouseDidDisconnect, object: nil, queue: .main) { [weak self] n in
             guard let self, let m = n.object as? GCMouse else { return }
+            ControllerLog.write("mouse disconnected: \(m.vendorName ?? "?") (\(m.productCategory))")
             if mice.removeValue(forKey: ObjectIdentifier(m)) != nil {
                 connected = !mice.isEmpty
                 rnf_paddle_release(paddle, input?.handle)

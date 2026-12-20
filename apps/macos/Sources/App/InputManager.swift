@@ -1350,6 +1350,7 @@ final class InputManager {
             m.valueChangedHandler = { [weak self] pad, _ in self?.update(micro: pad, prefix: prefix, face: face) }
         }
         NSLog("ReplayNES: controller \(slot + 1) \"\(c.vendorName ?? "?")\" category=\"\(category)\" family=\(family.rawValue) buttonA=\(face.a)")
+        ControllerLog.restartCount()   // a controller connected again: its presses are logged as well
         ControllerLog.write(ControllerLog.describe(c, slot: slot) + " -> family \(family.rawValue), A=\(face.a) B=\(face.b) X=\(face.x) Y=\(face.y)")
         // The raw changes, whatever ReplayNES maps them to (GCPhysicalInputProfile's own handler: the profile
         // handlers above stay as they are).
@@ -1372,6 +1373,7 @@ final class InputManager {
 
     private func detach(_ c: GCController) {
         guard let slot = slots.firstIndex(where: { $0 === c }) else { return }
+        ControllerLog.write("detach slot \(slot + 1): vendor \"\(c.vendorName ?? "?")\" category \"\(c.productCategory)\"")
         slots[slot] = nil
         infos[slot] = nil
         choiceLock.lock(); keys[slot] = nil; detectedStick[slot] = false; choiceLock.unlock()
@@ -1578,6 +1580,9 @@ enum ControllerLog {
     }
 
     /// An element change: counted against maxEvents (a held stick would fill the file).
+    /// A controller (re)connected: the element changes after it count from zero again.
+    static func restartCount() { lock.lock(); events = 0; lock.unlock() }
+
     static func event(_ message: String) {
         lock.lock(); events += 1; let n = events; lock.unlock()
         if n <= maxEvents { write(message + (n == maxEvents ? " (no more element changes logged this launch)" : "")) }
