@@ -340,6 +340,7 @@ struct LibrarySearchField: UIViewRepresentable {
     func makeUIView(context: Context) -> UnfocusableSearchTextField {
         let f = UnfocusableSearchTextField()
         f.placeholder = prompt
+        f.accessibilityIdentifier = "librarySearch"  // UI tests
         f.returnKeyType = .search
         f.autocorrectionType = .no
         f.clearButtonMode = .whileEditing

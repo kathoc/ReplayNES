@@ -155,7 +155,7 @@ final class TapAuditUITests: XCTestCase {
         gone(app.buttons["Year"], "sort choice closes the menu")
 
         // Search filters the cards.
-        let search = app.searchFields.firstMatch
+        let search = app.descendants(matching: .any).matching(identifier: "librarySearch").firstMatch
         if !search.exists { app.swipeDown() }
         XCTAssertTrue(search.waitForExistence(timeout: 3), "search field")
         search.tap()

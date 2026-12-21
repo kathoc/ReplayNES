@@ -14,7 +14,7 @@ final class LibraryFocusUITests: XCTestCase {
     }
 
     private func searchFocused(_ app: XCUIApplication) -> Bool {
-        let field = app.searchFields.firstMatch
+        let field = app.descendants(matching: .any).matching(identifier: "librarySearch").firstMatch
         return field.exists && ((field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false)
     }
 
@@ -22,7 +22,7 @@ final class LibraryFocusUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-resetLibraryForTests", "YES", "-importTestBatch", "YES", "-AppleLanguages", "(en)"]
         app.launch()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 20), "the library's search field")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "librarySearch").firstMatch.waitForExistence(timeout: 20), "the library's search field")
         sleep(2)
         for key in [XCUIKeyboardKey.upArrow, .upArrow, .downArrow, .rightArrow, .leftArrow, .upArrow] {
             app.typeKey(key, modifierFlags: [])
@@ -50,7 +50,7 @@ final class LibraryFocusUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-resetLibraryForTests", "YES", "-importTestBatch", "YES", "-AppleLanguages", "(en)"]
         app.launch()
-        let field = app.searchFields.firstMatch
+        let field = app.descendants(matching: .any).matching(identifier: "librarySearch").firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
         sleep(1)
@@ -71,7 +71,7 @@ final class LibraryFocusUITests: XCTestCase {
         app.launchArguments = ["-resetLibraryForTests", "YES", "-importTestBatch", "YES", "-virtualController", "YES",
                                "-AppleLanguages", "(en)"]
         app.launch()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 20), "the library's search field")
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "librarySearch").firstMatch.waitForExistence(timeout: 20), "the library's search field")
         sleep(3)
         let win = app.windows.firstMatch
         let up = win.coordinate(withNormalizedOffset: CGVector(dx: 0.140, dy: 0.791))
