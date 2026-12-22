@@ -69,9 +69,9 @@ final class LibraryFocusUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-resetLibraryForTests", "YES", "-importTestROMs", "80", "-AppleLanguages", "(en)"]
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "gameCard.Game 080.nes").firstMatch.waitForExistence(timeout: 30)
-                      || app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'gameCard.Game'")).count > 20,
-                      "the 80 test games")
+        // The first test game (an iPhone shows fewer than 20 cards at once: the lazy grid has no others yet).
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "gameCard.Game 001.nes").firstMatch.waitForExistence(timeout: 30),
+                      "the test games")
         sleep(2)
         let window = app.windows.firstMatch.frame
         func check(_ step: String) {
