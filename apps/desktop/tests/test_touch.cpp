@@ -334,3 +334,17 @@ TEST_CASE("touch layout: the picture's place with the controls hidden (a control
     }
   }
 }
+
+#include "touch/touch_visibility.h"
+
+TEST_CASE("touch controller: shown in a game, not over a menu, a connected controller (by the setting) or the screensaver") {
+  using rnl::touch::ShowWhen;
+  using rnl::touch::controlsShown;
+  CHECK(controlsShown(ShowWhen{true, false, false, 0, false}));
+  CHECK_FALSE(controlsShown(ShowWhen{false, false, false, 0, false}));  // the library
+  CHECK_FALSE(controlsShown(ShowWhen{true, true, false, 0, false}));    // a menu over the game
+  CHECK_FALSE(controlsShown(ShowWhen{true, false, true, 1, false}));    // a controller, hidden by the setting
+  CHECK(controlsShown(ShowWhen{true, false, false, 1, false}));         // a controller, the setting off
+  // The screensaver's demo is a game session too: Android drew the controller over it (the author, 2026-12-22).
+  CHECK_FALSE(controlsShown(ShowWhen{true, false, false, 0, true}));
+}

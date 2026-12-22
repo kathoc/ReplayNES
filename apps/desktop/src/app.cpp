@@ -60,6 +60,7 @@
 #include "settings.h"
 #include "thumbnails.h"
 #include "touch_controls.h"
+#include "touch/touch_visibility.h"
 #include "ui.h"
 #include "update_service.h"
 
@@ -906,8 +907,8 @@ int App::run(const AppOptions& opt) {
         const double k = tf.windowToPx / tf.density;  // window coordinates -> points
         tf.safe = touch::TouchInsets{safe.y * k, safe.x * k, (wh - safe.y - safe.h) * k, (ww - safe.x - safe.w) * k};
       }
-      tf.show = emu_->session() && !ui_->playCovered() &&
-                !(settings_.touchHideWithPad && input_->connectedCount() > 0);
+      tf.show = touch::controlsShown(touch::ShowWhen{emu_->session() != nullptr, ui_->playCovered(), settings_.touchHideWithPad,
+                                                     int(input_->connectedCount()), app_->screensaverActive()});
       tf.fireButtons = input_->fireButtons();
       const rn_media_info& m = emu_->media();
       const rn_video_frame_info vf = emu_->videoFrame();
