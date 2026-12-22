@@ -66,6 +66,7 @@ scripts/ship-ios-testflight.sh           # ReplayNES, then ReplayArcade; exit 1 
 
 - Commit, upload and push without waiting for the author's go-ahead (the author, 2026-12-20).
 - A check counts only when it failed on the build before the fix (a check that passes there does not reach the bug). A device's controller goes to the simulator as a real controller attached to the Mac, not GCVirtualController. Read the device's controller log before writing a fix.
+- After a fix, check it as the author uses that screen (the presses they go on to make, seen in screenshots), and adjust the gate each time: add the check that catches the new fault (failing before the fix), take out checks that catch nothing.
 - The simulator checks come first (`scripts/ios-gate-tests.txt`, on an iPad and an iPhone simulator; `--gate` runs
   only them). One failure: nothing is sent. Every iOS fault fixed adds the UI test that reproduces it there - it must
   fail before the fix (check that) and pass after (the author, 2026-12-20: a D-pad fix went up unconfirmed). A

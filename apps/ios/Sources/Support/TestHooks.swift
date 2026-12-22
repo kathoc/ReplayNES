@@ -32,8 +32,8 @@
 //   -sessionCycle YES         with -autoplayTestROM: close, continue, switch to the Test Cartridge, save,
 //                             background, close; writes Library/Caches/session-cycle.json with the longest
 //                             main-thread stall (no main-thread waits on the emulation thread)
-//   -virtualController YES    connect GameController's on-screen GCVirtualController (D-pad, A, B, menu) at 1 s: a
-//                             game controller the simulator has (UI tests tap its D-pad; the library's focus)
+//   -importTestROMs <n>       at 1 s, n distinct test ROMs in Documents/ROM ("Game 001" ...): a library longer
+//                             than the screen (the focus scrolling into view)
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
 import UIKit
@@ -66,8 +66,11 @@ enum TestHooks {
     static func run(_ m: AppModel) {
         let d = UserDefaults.standard
         if d.bool(forKey: "resetLibraryForTests") { m.discardTemporarySession() }
-        if d.bool(forKey: "virtualController") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { VirtualPad.connect() }
+        if d.integer(forKey: "importTestROMs") > 0 {
+            let n = d.integer(forKey: "importTestROMs")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                do { try importTestROMs(n, into: m) } catch { NSLog("ReplayNES: importTestROMs: \(error)") }
+            }
         }
         if d.bool(forKey: "importTestBatch") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -182,6 +185,23 @@ enum TestHooks {
     }
 
     /// Files outside the library as another app would hand them over.
+    /// -importTestROMs: n distinct copies of the test ROM in the library's ROM folder.
+    static func importTestROMs(_ n: Int, into m: AppModel) throws {
+        m.library.ensureFolders()
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appendingPathComponent("rom-\(UUID().uuidString).tmp")
+        try Engine.writeTestROM(to: base)
+        let rom = try Data(contentsOf: base)
+        try fm.removeItem(at: base)
+        for i in 0..<n {
+            var d = rom
+            d[16 + 0x2000 + i % 200] &+= UInt8(1 + i / 200)
+            d[16 + 0x2100] = UInt8(i & 0xFF)
+            try d.write(to: m.library.paths.roms.appendingPathComponent(String(format: "Game %03d.nes", i + 1)))
+        }
+        m.library.refresh()
+    }
+
     static func importTestBatch() throws -> [URL] {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent("ImportBatch-\(UUID().uuidString)", isDirectory: true)
@@ -336,17 +356,5 @@ final class PacingProbe {
             try? data.write(to: url)
             NSLog("ReplayNES pacing: \(String(decoding: data, as: UTF8.self))")
         }
-    }
-}
-
-/// -virtualController: GameController's own on-screen controller, connected like a real one (UI tests).
-enum VirtualPad {
-    private static var pad: GCVirtualController?
-    static func connect() {
-        let c = GCVirtualController.Configuration()
-        c.elements = [GCInputDirectionPad, GCInputButtonA, GCInputButtonB]
-        let v = GCVirtualController(configuration: c)
-        pad = v
-        v.connect { error in NSLog("ReplayNES: virtual controller \(error.map { "\($0)" } ?? "connected")") }
     }
 }

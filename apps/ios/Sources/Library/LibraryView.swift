@@ -16,14 +16,17 @@ struct LibraryView: View {
     @State private var importing = false
     @State private var projectsOf: LibraryROM?
     @Environment(\.horizontalSizeClass) private var sizeClass
+    static let heroID = "libraryHero"
+    static func rowID(_ r: Int) -> String { "libraryRow.\(r)" }
 
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
                 let columns = max(2, Int(geo.size.width / 170))
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        hero
+                        hero.id(LibraryView.heroID)
                         if let e = library.folderError ?? library.scanError {
                             Text(e).font(.footnote).foregroundStyle(.red)
                         }
@@ -31,8 +34,14 @@ struct LibraryView: View {
                         if library.roms.isEmpty && !library.scanning {
                             emptyState
                         } else {
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 14) {
-                                ForEach(Array(games.enumerated()), id: \.element.id) { i, rom in
+                            // Rows of `columns` cards (not a LazyVGrid): a row spans the width, so scrolling to the pad's
+                            // focus (its row, LibraryView.rowID) moves the grid up and down only.
+                            LazyVStack(spacing: 14) {
+                                ForEach(0..<(games.count + columns - 1) / columns, id: \.self) { r in
+                                HStack(alignment: .top, spacing: 12) {
+                                ForEach(r * columns..<r * columns + columns, id: \.self) { i in
+                                if games.indices.contains(i) {
+                                    let rom = games[i]
                                     GameCard(rom: rom, favorite: library.isFavorite(rom), projects: library.projects(for: rom).count,
                                              focused: focus.index == i && !model.controllers.isEmpty,
                                              picture: ThumbnailStore.image(romSHA: rom.sha256))
@@ -49,6 +58,13 @@ struct LibraryView: View {
                                                 library.objectWillChange.send()
                                             }
                                         }
+                                        .frame(maxWidth: .infinity)
+                                } else {
+                                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
+                                }
+                                }
+                                }
+                                .id(LibraryView.rowID(r))
                                 }
                             }
                             .onAppear { focus.columns = columns }
@@ -56,14 +72,28 @@ struct LibraryView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 72)  // the last row clears the fade below
+                    // The last row clears the fade below (the mask's last 12 %; 72 points left it in the fade on a
+                    // 13-inch iPad, where the pad's focus on it was hard to see).
+                    .padding(.bottom, geo.size.height * 0.12 + 8)
                 }
                 // Which way it goes: the grid fades out at the bottom edge (a row cut there reads as
                 // "more below") and the scroll indicator flashes when the library appears.
                 .scrollIndicatorsFlash(onAppear: true)
+                // The pad's focus stays in view: its row comes to the middle of the screen when the row changes (a
+                // press of down past the screen's last row left it out of sight: the author's iPad, 538). Not the
+                // least scroll (anchor nil): a card in the fade at the bottom edge counted as in view and stayed there.
+                .onChange(of: focus.index) { _, i in
+                    let games = library.arranged(query: query)
+                    guard i < games.count else { return }
+                    // The row (or the Continue card), centred: both span the width, so the grid does not move across
+                    // (a card as the target moved it: with x 0 its leading edge went to the screen's edge).
+                    let target = i < 0 ? LibraryView.heroID : LibraryView.rowID(i / max(1, columns))
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(target, anchor: .center) }
+                }
                 .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88),
                                              .init(color: .black.opacity(0.15), location: 1)],
                                      startPoint: .top, endPoint: .bottom))
+                }  // ScrollViewReader
             }
             .background(Color.black.ignoresSafeArea())
             .navigationTitle("ReplayNES")
